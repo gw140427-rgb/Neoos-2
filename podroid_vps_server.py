@@ -84,9 +84,11 @@ OS_LABELS = {
     "debian": ("Debian 12 Bookworm", "🌀"),
 }
 
-MEMORY_LIMIT = "256m"
-MEMORY_LABEL = "256MB"
-CPU_LIMIT = "0.5"
+# The public free slot: one vCPU and 512MB of RAM per guest. The console and
+# the docs advertise exactly these numbers, so they are the single source here.
+MEMORY_LIMIT = "512m"
+MEMORY_LABEL = "512MB"
+CPU_LIMIT = "1"
 PIDS_LIMIT = "64"
 CONTAINER_PORT = 80
 PORT_RANGE = range(8101, 8200)
@@ -665,7 +667,7 @@ class Handler(BaseHTTPRequestHandler):
                 "provider": "podroid",
                 "instance": view,
                 "volume_gb": volume_gb,
-                "instance_type": str(data.get("instance_type", "")).strip() or CPU_LIMIT,
+                "instance_type": str(data.get("instance_type", "")).strip() or "podroid-guest",
                 "ttl_seconds": TTL_SECONDS,
                 "capacity": {"used": used, "max": MAX_CONTAINERS},
             },

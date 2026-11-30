@@ -226,7 +226,7 @@ input:disabled,select:disabled{opacity:.55}
       <h2 id="deployTitle">🚀 새 Podroid 게스트 배포</h2>
       <span class="state" style="background:#13273e;color:var(--blue);border-color:#204b78">크레딧 보호 모드</span>
     </div>
-    <p class="muted" style="margin:0 0 12px">OS와 서버 이름을 골라 바로 배포할 수 있어. 사양·디스크·리전은 비용 보호를 위해 고정돼.</p>
+    <p class="muted" style="margin:0 0 12px">OS와 서버 이름을 골라 바로 배포할 수 있어. 무료 슬롯은 <b>1 vCPU · 512MB RAM</b>으로 고정되고, 결제 수단 없이 쓰는 슬롯이야.</p>
 
     <div class="field" style="margin-bottom:10px">
       <label>1. 운영체제(OS) 템플릿</label>
@@ -250,8 +250,8 @@ input:disabled,select:disabled{opacity:.55}
       </div>
       <div class="field">
         <label for="server-spec">3. 사양 (고정)</label>
-        <select id="server-spec" disabled title="자원 보호를 위해 Podroid 게스트 사양으로 고정돼 있어">
-          <option value="podroid-guest" selected>Podroid 게스트 (0.5 vCPU · 256MB RAM) · 고정</option>
+        <select id="server-spec" disabled title="무료 슬롯은 1 vCPU · 512MB RAM으로 고정돼 있어">
+          <option value="podroid-guest" selected>무료 슬롯 (1 vCPU · 512MB RAM) · 고정</option>
         </select>
       </div>
       <div class="field">
@@ -299,7 +299,7 @@ input:disabled,select:disabled{opacity:.55}
     <div class="card-head"><h2 id="guardTitle">🛡️ 크레딧 보호 가드레일</h2><span class="pill" style="color:#bcdcff;border-color:#1c5a91;background:#0d1e31">자동 적용</span></div>
     <ul class="glist">
       <li><b>게스트 슬롯 4개</b><small>동시 4개까지 · 넘으면 서버가 429로 거절</small></li>
-      <li><b>사양 고정 Podroid 게스트</b><small>0.5 vCPU · 256MB RAM · 컨테이너 레이어</small></li>
+      <li><b>무료 슬롯 사양 고정</b><small>1 vCPU · 512MB RAM · Alpine/Debian 경량 컨테이너 실험용</small></li>
       <li><b>게스트 자동 만료 30분</b><small>실제 백엔드의 게스트 컨테이너는 30분 뒤 정리</small></li>
       <li><b>게스트 30분 자동 정리</b><small>Podroid 게스트는 TTL 만료 뒤 자동으로 삭제돼</small></li>
       <li><b>컨트롤 플레인 보호</b><small>보호된 인스턴스는 중지·삭제 불가</small></li>
@@ -751,10 +751,10 @@ function newLocalInstance(payload){
     name:payload.name||'NeoOS-Cloud-Worker',
     state:'running',managed:'guest',local:true,
     os:osData.name,icon:osData.icon,kernel:osData.kernel,
-    spec:'podroid-guest',storage:(payload.volume_gb||8)+'GB 컨테이너 레이어',
+    spec:'1 vCPU / 512MB RAM',storage:(payload.volume_gb||8)+'GB 컨테이너 레이어',
     region:'Podroid',
     ip:'10.42.'+Math.floor(Math.random()*255)+'.'+(Math.floor(Math.random()*254)+1),
-    cpu:'2 vCPU',mem:'1 GB',ports:'22->22',
+    cpu:'1 vCPU',mem:'512 MB',ports:'22->22',
     created_at:new Date().toISOString()
   };
 }
@@ -842,7 +842,7 @@ function localShell(cmd,inst){
   else if(head==='cat')out.push('NeoOS Cloud 인스턴스: '+inst.name);
   else if(head==='echo')out.push(raw.slice(5).trim());
   else if(head==='df')out.push('Filesystem  Size  Used Avail Use% Mounted on\n/dev/root  8.0G  1.2G  6.8G  15% /');
-  else if(head==='free')out.push('               total        used        free     available\nMem:           1.0Gi       180Mi       520Mi       690Mi');
+  else if(head==='free')out.push('               total        used        free     available\nMem:           512Mi       160Mi       180Mi       352Mi');
   else if(head==='env')out.push('USER=ubuntu\nHOME=/home/ubuntu\nSHELL=/bin/bash\nNEOOS_ENGINE=local');
   else if(head==='curl')out.push('로컬 엔진에서는 외부 네트워크 요청이 차단돼. 실제 서버에서 실행해 줘.');
   else if(head==='ask')out.push('ask-cli: ask --config 로 무료 API 키를 등록한 뒤 ask "질문" 을 실행하면 돼.');
@@ -970,11 +970,14 @@ async function deploy(){
     return;
   }
   const name=$('server-name').value.trim()||'NeoOS-Cloud-Worker';
-  const spec=$('server-spec').value;
+  const specSelect=$('server-spec');
+  const spec=specSelect.value;
+  const specText=((specSelect.selectedOptions[0]||{}).textContent||spec).replace(' · 고정','');
   const disk=$('server-disk').value;
   const region=$('server-region').value;
+  const regionText=(($('server-region').selectedOptions[0]||{}).textContent||region).replace(' · 고정','');
   const osData=OS_MAP[selectedOs]||OS_MAP.ubuntu;
-  if(!window.confirm('[NeoOS Cloud 배포]\n\n서버명: '+name+'\nOS: '+osData.name+'\n사양: '+spec+' ('+disk+'GB SSD)\n리전: '+region+'\n\n지금 서버를 생성할까?'))return;
+  if(!window.confirm('[NeoOS Cloud 배포]\n\n서버명: '+name+'\nOS: '+osData.name+'\n사양: '+specText+'\n디스크: '+disk+'GB 컨테이너 레이어\n리전: '+regionText+'\n\n지금 서버를 생성할까?'))return;
 
   const btn=$('deploy-btn');
   btn.disabled=true;

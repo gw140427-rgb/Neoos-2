@@ -189,10 +189,14 @@ class AiChatTests(unittest.TestCase):
     def setUp(self):
         self.html = read("ai/index.html")
 
-    def test_model_picker_offers_neo_1_and_neo_2_series(self):
-        for model in ("neo-2", "neo-2-plus", "neo-2-mini", "neo-1-plus", "neo-1"):
+    def test_model_picker_offers_only_the_registered_neo_1_series(self):
+        # The live VPS has only the Neo-1 models pulled (3cbe7e8 removed the
+        # Neo-2 buttons); a picker entry without a backend fails at send time.
+        for model in ("neo-1-plus", "neo-1"):
             self.assertIn('data-model="%s"' % model, self.html)
-        for label in ("'neo-2': 'Neo-2'", "'neo-2-plus': 'Neo-2 Plus'", "'neo-2-mini': 'Neo-2 Mini'"):
+        for absent in ("neo-2", "neo-2-plus", "neo-2-mini"):
+            self.assertNotIn('data-model="%s"' % absent, self.html)
+        for label in ("'neo-1-plus': 'Neo-1 Plus'", "'neo-1': 'Neo-1'"):
             self.assertIn(label, self.html)
 
     def test_selected_model_is_persisted_and_validated(self):
