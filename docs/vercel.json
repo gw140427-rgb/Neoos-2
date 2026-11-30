@@ -35,6 +35,36 @@
       "source": "/vps/(.*)",
       "destination": "/cloud",
       "permanent": false
+    },
+    {
+      "source": "/ai.html",
+      "destination": "/ai",
+      "permanent": true
+    },
+    {
+      "source": "/cloud.html",
+      "destination": "/cloud",
+      "permanent": true
+    },
+    {
+      "source": "/editor.html",
+      "destination": "/editor",
+      "permanent": true
+    },
+    {
+      "source": "/pricing.html",
+      "destination": "/pricing",
+      "permanent": true
+    },
+    {
+      "source": "/game.html",
+      "destination": "/game",
+      "permanent": true
+    },
+    {
+      "source": "/bean-jail.html",
+      "destination": "/game",
+      "permanent": true
     }
   ]
 }

@@ -69,7 +69,9 @@ export default async function handler(req, res) {
   const TOKEN = (process.env.NEOOS_API_TOKEN || '').trim();
 
   if (!BACKEND_URL) {
-    return res.status(503).json({
+    // GET degrades to 200: the API is up, the phone backend is just offline.
+    // The /cloud page keys its local-engine fallback off the error field.
+    return res.status(method === 'GET' ? 200 : 503).json({
       error: 'backend_not_configured',
       message: 'Set NEOOS_BACKEND_URL in the deployment environment.'
     });
@@ -112,7 +114,7 @@ export default async function handler(req, res) {
   try {
     const response = await fetch(`${BACKEND_URL}${path}`, init);
     const responseText = await response.text();
-    const localFallback = () => res.status(503).json({
+    const localFallback = () => res.status(method === 'GET' ? 200 : 503).json({
       error: 'backend_not_configured',
       message: 'Podroid 백엔드에 연결할 수 없어. 콘솔이 로컬 엔진으로 전환합니다.'
     });
@@ -126,6 +128,12 @@ export default async function handler(req, res) {
     return res.status(response.status).send(responseText);
   } catch (err) {
     const timedOut = err && (err.name === 'AbortError' || err.name === 'TimeoutError');
+    if (method === 'GET') {
+      return res.status(200).json({
+        error: 'backend_not_configured',
+        message: 'Podroid 백엔드에 연결할 수 없어. 콘솔이 로컬 엔진으로 전환합니다.'
+      });
+    }
     return res.status(timedOut ? 504 : 502).json({
       error: timedOut ? 'backend_timeout' : 'backend_gateway_error',
       message: timedOut ? '백엔드 응답이 너무 늦었습니다.' : 'Podroid 백엔드에 연결하지 못했습니다.'
