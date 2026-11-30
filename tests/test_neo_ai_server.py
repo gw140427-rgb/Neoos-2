@@ -78,10 +78,17 @@ class GenerateTests(unittest.TestCase):
     def test_request_uses_the_selected_model_and_returns_the_reply(self):
         response = FakeResponse({"message": {"content": "서울입니다."}})
         with mock.patch.object(neo_ai, "urlopen", return_value=response) as call:
-            reply = neo_ai.generate("neo-2-mini", [{"role": "user", "content": "수도?"}])
+            reply = neo_ai.generate("neo-1", [{"role": "user", "content": "수도?"}])
         self.assertEqual(reply, "서울입니다.")
         request = call.call_args[0][0]
-        self.assertEqual(json.loads(request.data)["model"], "neo-2-mini:latest")
+        self.assertEqual(json.loads(request.data)["model"], "neo-1:latest")
+
+    def test_only_the_pulled_neo_1_models_are_served(self):
+        # 3cbe7e8 removed the Neo-2 buttons because the VPS only has Neo-1 pulled;
+        # a model key that is not in MODELS raises KeyError at send time.
+        self.assertEqual(sorted(neo_ai.MODELS), ["neo-1", "neo-1-plus"])
+        with self.assertRaises(KeyError):
+            neo_ai.generate("neo-2-mini", [{"role": "user", "content": "수도?"}])
 
 
 if __name__ == "__main__":

@@ -166,7 +166,7 @@ class PodroidPanelTests(unittest.TestCase):
     def test_listing_merges_stats_ports_and_capacity(self):
         fake = FakeDocker(
             rows=[row(), row(cid="ddddeeeeffff", name="box", ports="", labels="")],
-            stats={"aaaabbbbcccc": {"cpu": "2.34%", "mem": "12MiB / 256MiB"}},
+            stats={"aaaabbbbcccc": {"cpu": "2.34%", "mem": "12MiB / 512MiB"}},
         )
         with self.panel(fake):
             status, _, body = self.request(headers=AUTH)
@@ -176,7 +176,7 @@ class PodroidPanelTests(unittest.TestCase):
         self.assertEqual(payload["containers"], 2)
         first, second = payload["instances"]
         self.assertEqual(first["cpu"], "2.34%")
-        self.assertEqual(first["mem"], "12MiB / 256MiB")
+        self.assertEqual(first["mem"], "12MiB / 512MiB")
         self.assertEqual(first["ports"], "8101->80/tcp")
         self.assertFalse(first["protected"])
         self.assertTrue(first["isReal"])
@@ -185,7 +185,7 @@ class PodroidPanelTests(unittest.TestCase):
         self.assertIn("stats", " ".join(call[1] for call in fake.calls))
 
     def test_listing_survives_a_stats_failure(self):
-        fake = FakeDocker([row()], stats={"aaaabbbbcccc": {"cpu": "1%", "mem": "8MiB / 256MiB"}})
+        fake = FakeDocker([row()], stats={"aaaabbbbcccc": {"cpu": "1%", "mem": "8MiB / 512MiB"}})
         fake.fail_on = {"stats"}
         with self.panel(fake):
             status, _, body = self.request(headers=AUTH)
@@ -219,15 +219,26 @@ class PodroidPanelTests(unittest.TestCase):
         for flag in (
             "--cap-drop=ALL",
             "--security-opt=no-new-privileges",
-            "--memory=256m",
-            "--cpus=0.5",
+            "--memory=512m",
+            "--cpus=1",
             "--pids-limit=64",
         ):
             self.assertIn(flag, run, flag)
+        self.assertEqual(payload["instance"]["spec"], "1 vCPU / 512MB RAM")
+        self.assertEqual(payload["instance_type"], "podroid-guest")
         self.assertEqual(run[run.index("-p") + 1], "8101:80")
         self.assertIn("neoos.managed=guest", run)
         expires = [item for item in run if item.startswith("neoos.expires_at=")][0]
         self.assertAlmostEqual(int(expires.split("=", 1)[1]), int(time.time()) + 1800, delta=5)
+
+    def test_public_free_slot_spec_matches_the_console(self):
+        self.assertEqual(podroid_vps_server.CPU_LIMIT, "1")
+        self.assertEqual(podroid_vps_server.MEMORY_LIMIT, "512m")
+        self.assertEqual(podroid_vps_server.MEMORY_LABEL, "512MB")
+        cloud = (Path(__file__).resolve().parents[1] / "docs/cloud/index.html").read_text(encoding="utf-8")
+        self.assertIn("무료 슬롯 (1 vCPU · 512MB RAM)", cloud)
+        self.assertNotIn("0.5 vCPU", cloud)
+        self.assertNotIn("256MB RAM", cloud)
 
     def test_create_picks_the_next_free_port(self):
         fake = FakeDocker([row(ports="0.0.0.0:8101->80/tcp")])

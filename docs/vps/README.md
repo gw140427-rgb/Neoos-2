@@ -38,8 +38,8 @@ network.
 ### What a guest gets
 
 - `alpine` → `alpine:latest`, `ubuntu` → `ubuntu:24.04`, `debian` → `debian:bookworm-slim`
-- `--cap-drop=ALL --security-opt=no-new-privileges`, `--memory=256m`,
-  `--cpus=0.5`, `--pids-limit=64`
+- `--cap-drop=ALL --security-opt=no-new-privileges`, `--memory=512m`,
+  `--cpus=1`, `--pids-limit=64` (the public free slot: 1 vCPU · 512MB RAM)
 - one free host port from `8101`–`8199`, published as `-p <port>:80`
   (a service listening on port 80 inside the container is reachable at once)
 - labels `neoos.managed=guest` and `neoos.expires_at=<epoch>`; `TTL` is 30
