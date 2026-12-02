@@ -23,6 +23,10 @@
     {
       "source": "/ai",
       "destination": "/ai/index.html"
+    },
+    {
+      "source": "/ask",
+      "destination": "/ask/index.html"
     }
   ],
   "redirects": [
@@ -64,6 +68,11 @@
     {
       "source": "/bean-jail.html",
       "destination": "/game",
+      "permanent": true
+    },
+    {
+      "source": "/ask.html",
+      "destination": "/ask",
       "permanent": true
     }
   ]

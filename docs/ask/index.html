@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07101d">
+<meta name="description" content="ask-cli — 터미널에서 한국어로 묻고 바로 실행하는, 의존성 없는 단일 파일 AI CLI 도구.">
+<title>ask-cli · 터미널 AI CLI</title>
+<link rel="canonical" href="https://neoos-2.vercel.app/ask">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="NeoOS">
+<meta property="og:title" content="ask-cli · 터미널 AI CLI">
+<meta property="og:description" content="ask-cli — 터미널에서 한국어로 묻고 바로 실행하는, 의존성 없는 단일 파일 AI CLI 도구.">
+<meta property="og:url" content="https://neoos-2.vercel.app/ask">
+<meta name="twitter:card" content="summary">
+<style>
+:root{color-scheme:dark;--bg:#07101d;--panel:#0d1a2b;--line:#243a55;--text:#edf5ff;--muted:#9db0c9;--cyan:#54d7ee;--green:#69e6b1;--gold:#ffd27a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#123c5b 0,transparent 42%),radial-gradient(ellipse at 95% 15%,#25305a 0,transparent 38%),var(--bg);color:var(--text);font:16px/1.65 system-ui,-apple-system,"Noto Sans KR",sans-serif;padding:22px 16px 56px}
+main{max-width:920px;margin:auto}a{color:inherit}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:42px}.brand{text-decoration:none;font-weight:900;font-size:1.15rem}.nav{display:flex;gap:8px;flex-wrap:wrap}.nav a{padding:7px 12px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--muted);font-size:.82rem}
+.hero{text-align:center;margin:30px auto 28px}.eyebrow{display:inline-block;border:1px solid #1e6071;background:#0b2b38;color:#9deafa;border-radius:999px;padding:5px 12px;font-size:.74rem;font-weight:800;letter-spacing:.08em}.hero h1{font-size:clamp(2.1rem,7vw,3.5rem);line-height:1.12;letter-spacing:-.04em;margin:18px 0 12px}.hero h1 span{color:var(--cyan)}.hero p{max-width:650px;margin:auto;color:var(--muted)}
+.panel{background:linear-gradient(160deg,#10233a,#0b1727);border:1px solid var(--line);border-radius:20px;padding:22px;margin:16px 0}.panel h2{margin:0 0 8px;font-size:1.18rem}.lead{color:var(--muted);margin:0 0 16px;font-size:.9rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.item{background:#091525;border:1px solid #263c56;border-radius:15px;padding:16px}.item h3{margin:0 0 6px;font-size:1rem}.item p{margin:0;color:var(--muted);font-size:.86rem}.free{color:var(--green);font-weight:900;font-size:.78rem}.usage{color:var(--gold);font-weight:900;font-size:.78rem}
+ul{padding-left:20px;color:var(--muted);margin:10px 0 0}li{margin:6px 0}.notice{border-left:3px solid var(--cyan);padding:10px 14px;background:#0b2633;border-radius:0 10px 10px 0;color:#cbeef5;font-size:.88rem}.status{display:inline-block;padding:4px 9px;border-radius:999px;border:1px solid #72551d;color:var(--gold);font-size:.72rem;font-weight:800}.foot{color:#7287a4;font-size:.78rem;text-align:center;margin-top:34px}
+.btn{display:inline-block;padding:10px 18px;border:1px solid var(--line);border-radius:12px;text-decoration:none;font-weight:800;font-size:.9rem;background:#0b2b38;color:#9deafa;margin:4px 6px 4px 0}.btn.alt{background:#091525;color:var(--text)}
+pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;overflow-x:auto;font-size:.84rem;line-height:1.55;color:#cbeef5;margin:10px 0 0}
+</style>
+</head>
+<body><main>
+<header class="top"><a class="brand" href="/">◈ NeoOS</a><nav class="nav"><a href="/">홈</a><a href="/cloud">Cloud</a><a href="/pricing">요금 정책</a><a href="/ask">ask-cli</a></nav></header>
+<section class="hero"><span class="eyebrow">TERMINAL AI CLI · ZERO DEPENDENCY</span><h1>터미널에서 묻고,<br><span>바로 실행한다.</span></h1><p>ask-cli는 터미널에서 한국어로 질문하면 명령어를 제안하고 설명까지 붙여 주는 AI CLI 도구입니다. 파일 하나로 끝나고, 설치도 가볍습니다.</p></section>
+<section class="panel"><h2>ask-cli란?</h2><p class="lead">파이썬 파일 하나(ask.py)로 된 터미널 AI 도구입니다.</p><div class="grid">
+<article class="item"><span class="free">단일 파일</span><h3>파일 하나면 끝</h3><p>전체가 파이썬 파일 하나입니다. 프로젝트 폴더도, 빌드 과정도 없습니다.</p></article>
+<article class="item"><span class="free">의존성 0</span><h3>표준 라이브러리만 사용</h3><p>외부 패키지를 전혀 쓰지 않습니다. 파이썬 표준 라이브러리(stdlib)만으로 동작합니다.</p></article>
+<article class="item"><span class="free">Python 3.7+</span><h3>어디서든 실행</h3><p>Linux, Termux, macOS, WSL에서 파이썬만 있으면 바로 돌아갑니다.</p></article>
+</div></section>
+<section class="panel"><h2>주요 기능</h2><p class="lead">묻고, 이해하고, 확인한 뒤에 실행합니다.</p><div class="grid">
+<article class="item"><span class="usage">ASK</span><h3>한 번 묻고 바로 실행</h3><p>한국어 질문을 명령어로 바꿔 제안하고, 각 옵션이 무슨 뜻인지 풀어서 설명합니다.</p></article>
+<article class="item"><span class="usage">CHAT</span><h3>대화형 채팅</h3><p>터미널 안에서 이어서 대화하는 채팅 모드를 지원합니다.</p></article>
+<article class="item"><span class="usage">SAFE</span><h3>실행 전 확인</h3><p>명령어는 바로 실행되지 않습니다. 내용을 확인하고 승인한 뒤에만 실행됩니다.</p></article>
+</div>
+<pre>$ ask -e "도커 안 쓰는 컨테이너랑 이미지 싹 청소해줘"
+  ▶ 명령어: docker system prune -a --volumes
+  🚀 바로 실행할까요? [y/N]: y</pre>
+</section>
+<section class="panel"><span class="status">최신 릴리스: v1.3.4</span><h2 style="margin-top:12px">받아 쓰기</h2><p class="lead">소스와 설치 방법은 GitHub 저장소에 있고, 새 버전은 릴리스 페이지에서 받을 수 있습니다.</p>
+<a class="btn" href="https://github.com/gw140427-rgb/ask-cli" target="_blank" rel="noopener">GitHub 저장소</a>
+<a class="btn alt" href="https://github.com/gw140427-rgb/ask-cli/releases" target="_blank" rel="noopener">릴리스 페이지</a>
+</section>
+<p class="foot">© 2026 NeoOS · ask-cli — The Zero-Dependency Terminal AI Copilot</p>
+</main><script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body></html>
