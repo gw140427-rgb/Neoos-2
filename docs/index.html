@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#05060c">
+<meta name="description" content="NeoOS — AI 샌드박스 클라우드, 브라우저 영상 편집기, 미니 게임을 한 곳에서. 건우의 3대 플랫폼 포털.">
+<title>NeoOS · AI 샌드박스 &amp; 크리에이티브 허브</title>
+<link rel="canonical" href="https://neoos-2.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="NeoOS">
+<meta property="og:title" content="NeoOS · AI 샌드박스 &amp; 크리에이티브 허브">
+<meta property="og:description" content="NeoOS — AI 샌드박스 클라우드, 브라우저 영상 편집기, 미니 게임을 한 곳에서. 건우의 3대 플랫폼 포털.">
+<meta property="og:url" content="https://neoos-2.vercel.app/">
+<meta name="twitter:card" content="summary">
+<meta name="google-site-verification" content="oyhwLsv7_Y5vxjaIcU2W4uK3WlXW_9X5VQAdpamDuvs">
+<meta name="google-site-verification" content="W_dGmQ0bZzmNp1Puse8z9YgckEAiNtodbdHW8efr1yo">
+<style>
+:root{color-scheme:dark;--bg:#05060c;--panel:#0c1020;--panel2:#101529;--line:#232a44;--text:#f2f5ff;--muted:#9aa6c6;--violet:#8b5cf6;--cyan:#22d3ee;--pink:#f472b6;--green:#4ade80;--amber:#fbbf24}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;color:var(--text);font:16px/1.6 system-ui,-apple-system,"Noto Sans KR","Segoe UI",Roboto,sans-serif;
+background:
+ radial-gradient(ellipse 70% 45% at 12% -8%,#3b1a7a55 0,transparent 60%),
+ radial-gradient(ellipse 60% 40% at 92% 0%,#0e4a5e66 0,transparent 55%),
+ radial-gradient(ellipse 60% 50% at 50% 110%,#4a103755 0,transparent 60%),
+ var(--bg)}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(#ffffff06 1px,transparent 1px),linear-gradient(90deg,#ffffff06 1px,transparent 1px);background-size:64px 64px;mask-image:radial-gradient(ellipse at 50% 30%,#000 20%,transparent 75%)}
+a{color:inherit}
+.page{position:relative;max-width:1120px;margin:0 auto;padding:26px 18px 60px}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:34px}
+.brand{display:flex;align-items:center;gap:11px;text-decoration:none}
+.logo{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-weight:900;font-size:18px;color:#fff;background:conic-gradient(from 200deg,#7c3aed,#22d3ee,#f472b6,#7c3aed);box-shadow:0 8px 28px #7c3aed55}
+.brand b{font-size:1.06rem;letter-spacing:-.01em}
+.brand small{display:block;color:var(--muted);font-size:.72rem;letter-spacing:.06em}
+.toplinks{display:flex;gap:7px;flex-wrap:wrap}
+.toplinks a{text-decoration:none;font-size:.8rem;color:var(--muted);border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px;transition:.15s}
+.toplinks a:hover{color:#fff;border-color:#3d4a70}
+
+.hero{text-align:center;padding:14px 0 30px}
+.kicker{display:inline-flex;align-items:center;gap:8px;font-size:.72rem;font-weight:800;letter-spacing:.16em;color:#c4b5fd;border:1px solid #43318a;background:#1a1038cc;padding:6px 12px;border-radius:999px}
+.kicker i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green);animation:pulse 1.8s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.hero h1{font-size:clamp(2.1rem,8vw,3.6rem);line-height:1.08;margin:16px 0 12px;letter-spacing:-.035em;font-weight:900}
+.hero h1 span{background:linear-gradient(100deg,#a78bfa 0%,#22d3ee 42%,#f472b6 85%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{max-width:600px;margin:0 auto;color:#b3bedb;font-size:.98rem}
+.hero .chips{display:flex;justify-content:center;gap:7px;flex-wrap:wrap;margin-top:18px}
+.hero .chips span{font-size:.74rem;color:#c9d4f2;border:1px solid #2a3552;background:#0b1020b3;border-radius:999px;padding:5px 11px}
+
+.grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:8px}
+@media(min-width:860px){.grid{grid-template-columns:repeat(3,1fr)}}
+.app{position:relative;display:flex;flex-direction:column;text-decoration:none;border:1px solid var(--line);border-radius:22px;padding:22px;background:linear-gradient(180deg,#0e1324e6,#0a0e1ae6);overflow:hidden;transition:transform .18s,border-color .18s,box-shadow .18s}
+.app::before{content:"";position:absolute;inset:-1px -1px auto -1px;height:3px;background:var(--accent,linear-gradient(90deg,#7c3aed,#22d3ee));opacity:.9}
+.app::after{content:"";position:absolute;right:-40px;top:-40px;width:170px;height:170px;border-radius:50%;background:var(--glow,#7c3aed22);filter:blur(30px);pointer-events:none}
+.app:hover{transform:translateY(-4px);border-color:#3c4a72;box-shadow:0 22px 50px #0008}
+.app.cloud{--accent:linear-gradient(90deg,#22d3ee,#3b82f6);--glow:#0ea5e933}
+.app.ai{--accent:linear-gradient(90deg,#8b5cf6,#22d3ee);--glow:#8b5cf633}
+.app.editor{--accent:linear-gradient(90deg,#8b5cf6,#f472b6);--glow:#8b5cf633}
+.app.game{--accent:linear-gradient(90deg,#fbbf24,#4ade80);--glow:#fbbf2433}
+.apphead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.iconbox{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;font-size:26px;background:#0a1120;border:1px solid #24304d;box-shadow:inset 0 0 22px #ffffff08}
+.tag{font-size:.66rem;font-weight:800;letter-spacing:.08em;border-radius:999px;padding:4px 9px;border:1px solid #2b3a5e;color:#b9c9ee;background:#0b1426;white-space:nowrap}
+.tag.live{color:#a7f3d0;border-color:#166534;background:#052e1b}
+.tag.new{color:#fde68a;border-color:#78551a;background:#2a1f06}
+.app h2{font-size:1.14rem;margin:0 0 4px;letter-spacing:-.01em}
+.app .sub{color:#93a2c4;font-size:.82rem;margin:0 0 14px}
+.app ul{list-style:none;margin:0 0 20px;padding:0;display:flex;flex-direction:column;gap:7px}
+.app li{font-size:.82rem;color:#c7d2ec;display:flex;gap:8px;align-items:flex-start}
+.app li::before{content:"▸";color:var(--cyan);font-size:.8rem;line-height:1.5}
+.app.editor li::before{color:#c4b5fd}
+.app.game li::before{color:var(--amber)}
+.cta{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #1e2740;padding-top:14px;font-weight:800;font-size:.86rem;color:#fff}
+.cta .arrow{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#04060d;font-size:.9rem;transition:transform .18s}
+.app:hover .cta .arrow{transform:translateX(4px)}
+
+.foot{margin-top:36px;padding-top:20px;border-top:1px solid #1b2338;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#6c7a99;font-size:.76rem}
+.foot a{color:#93b7e8;text-decoration:none}
+.foot a:hover{text-decoration:underline}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <a class="brand" href="/" data-app="home">
+      <span class="logo" aria-hidden="true">N</span>
+      <span><b>NeoOS</b><small>AI SANDBOX &amp; CREATIVE HUB</small></span>
+    </a>
+    <nav class="toplinks" aria-label="앱 바로가기">
+      <a href="/cloud" data-app="cloud">☁ Cloud</a>
+      <a href="/ai" data-app="ai">🤖 AI</a>
+      <a href="/pricing" data-app="pricing">₩ 요금 정책</a>
+      <a href="/editor" data-app="editor">🎬 Studio</a>
+      <a href="/game" data-app="game">🍚 Game</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <span class="kicker"><i></i> NEOOS PLATFORM · 4 APPS</span>
+    <h1>내 손안의 <span>AI 클라우드</span><br>그리고 크리에이티브 스튜디오</h1>
+    <p>서버를 띄우고, 영상을 자르고, 감옥에서 살아남기. 설치 없이 브라우저에서 바로 도는 건우의 4대 플랫폼.</p>
+    <div class="chips">
+      <span>⚡ 원클릭 VPS</span>
+      <span>🎬 실시간 영상 편집</span>
+      <span>🎮 레트로 생존 게임</span>
+      <span>📱 모바일 최적화</span>
+    </div>
+  </section>
+
+  <main class="grid">
+    <a class="app ai" href="/ai" data-app="ai" aria-label="Neo-1 AI 채팅 열기">
+      <div class="apphead">
+        <span class="iconbox" aria-hidden="true">🤖</span>
+        <span class="tag live">● LIVE</span>
+      </div>
+      <h2>Neo-1 AI 채팅</h2>
+      <p class="sub">직접 학습시킨 내 AI 모델 · 실시간 대화</p>
+      <ul>
+        <li>EXAONE 4.0 1.2B를 직접 파인튜닝한 모델</li>
+        <li>VPS에서 실시간으로 답해요 (가짜 데모 아님)</li>
+        <li>Neo-2 · 2 Plus · 2 Mini까지 확장</li>
+      </ul>
+      <span class="cta">대화 시작 <span class="arrow">→</span></span>
+    </a>
+
+    <a class="app cloud" href="/cloud" data-app="cloud" aria-label="NeoOS Cloud 콘솔 열기">
+      <div class="apphead">
+        <span class="iconbox" aria-hidden="true">☁</span>
+        <span class="tag live">● ONLINE</span>
+      </div>
+      <h2>NeoOS Cloud</h2>
+      <p class="sub">AI 샌드박스 &amp; 고속 VPS 콘솔</p>
+      <ul>
+        <li>Podroid 무료 슬롯 원클릭 배포 (1 vCPU · 512MB RAM · 4슬롯)</li>
+        <li>API 없이도 작동하는 로컬 엔진</li>
+        <li>웹 터미널 · 시작/중지/재부팅/삭제</li>
+        <li>ask-cli · Railway 무료 샌드박스 가이드 내장</li>
+        <li>4슬롯 가드레일 · 사양 고정 (1 vCPU · 512MB RAM)</li>
+      </ul>
+      <span class="cta">콘솔 열기 <span class="arrow">→</span></span>
+    </a>
+
+    <a class="app editor" href="/editor" data-app="editor" aria-label="NeoOS 캡컷 스튜디오 열기">
+      <div class="apphead">
+        <span class="iconbox" aria-hidden="true">🎬</span>
+        <span class="tag new">NEW</span>
+      </div>
+      <h2>NeoOS CapCut Studio</h2>
+      <p class="sub">브라우저 기반 실시간 비디오 에디터</p>
+      <ul>
+        <li>타임라인 탐색 · 재생/일시정지 미리보기</li>
+        <li>자막 오버레이 추가·드래그·구간 설정</li>
+        <li>5가지 필터 (B&amp;W · Cyberpunk Blue · Vintage …)</li>
+        <li>0.5x ~ 2x 배속 조절</li>
+        <li>MediaRecorder 녹화 → WebM / MP4 저장</li>
+      </ul>
+      <span class="cta">편집 시작 <span class="arrow">→</span></span>
+    </a>
+
+    <a class="app game" href="/game" data-app="game" aria-label="콩밥 먹기 감옥 생존기 시작">
+      <div class="apphead">
+        <span class="iconbox" aria-hidden="true">🍚</span>
+        <span class="tag new">v1.1</span>
+      </div>
+      <h2>콩밥 먹기: 감옥 생존기</h2>
+      <p class="sub">15일 선택형 감옥 생존 미니 게임</p>
+      <ul>
+        <li>Web Audio 레트로 사운드 (클릭·코인·경고)</li>
+        <li>신규 사건: 숨겨진 폰 · 특가 매점</li>
+        <li>히든 엔딩 💻 천재 해커 조기 출소</li>
+        <li>더블 탭·중복 클릭 버그 수정</li>
+        <li>기기에 자동 저장 + 세이브 내보내기</li>
+      </ul>
+      <span class="cta">게임 시작 <span class="arrow">→</span></span>
+    </a>
+  </main>
+
+  <footer class="foot">
+    <span>© 2026 NeoOS · made by <a href="https://github.com/gw140427-rgb" target="_blank" rel="noopener">@gw140427-rgb</a></span>
+    <span>4 apps · no install · <a href="https://github.com/gw140427-rgb/Neoos-2" target="_blank" rel="noopener">GitHub</a></span>
+  </footer>
+</div>
+
+<script>
+/* GitHub Pages(하위 경로)에서도 /cloud·/editor·/game 링크가 열리도록 상대 경로로 바꿔 줘. */
+(function(){
+  if(/(^|\.)github\.io$/i.test(location.hostname)){
+    var legacy={cloud:'./cloud/',editor:'./editor/',game:'./bean-jail/',ai:'./ai/'};
+    document.querySelectorAll('a[data-app]').forEach(function(a){
+      var app=a.dataset.app;
+      a.setAttribute('href',app==='home'?'./':(legacy[app]||'./'+app+'/'));
+    });
+  }
+
+})();
+</script>
+<script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>

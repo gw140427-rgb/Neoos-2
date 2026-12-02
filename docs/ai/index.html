@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#05060c">
+<meta name="description" content="Neo-1 Plus / Neo-1 — 직접 학습시킨 AI 모델과 실제로 대화하는 페이지. 양양의 VPS에서 실시간으로 답합니다.">
+<title>Neo AI 채팅 · NeoOS</title>
+<link rel="canonical" href="https://neoos-2.vercel.app/ai">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="NeoOS">
+<meta property="og:title" content="Neo AI 채팅 · NeoOS">
+<meta property="og:description" content="Neo-1 Plus / Neo-1 — 직접 학습시킨 AI 모델과 실제로 대화하는 페이지. 양양의 VPS에서 실시간으로 답합니다.">
+<meta property="og:url" content="https://neoos-2.vercel.app/ai">
+<meta name="twitter:card" content="summary">
+<style>
+:root{color-scheme:dark;--bg:#05060c;--panel:#0c1020;--line:#232a44;--text:#f2f5ff;--muted:#9aa6c6;--violet:#8b5cf6;--cyan:#22d3ee;--green:#4ade80;--amber:#fbbf24;--red:#f87171}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;color:var(--text);font:16px/1.6 system-ui,-apple-system,"Noto Sans KR","Segoe UI",Roboto,sans-serif;
+background:radial-gradient(ellipse 70% 45% at 12% -8%,#3b1a7a55 0,transparent 60%),radial-gradient(ellipse 60% 40% at 92% 0%,#0e4a5e66 0,transparent 55%),var(--bg)}
+.page{max-width:760px;margin:0 auto;padding:22px 16px 40px;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:inherit}
+.logo{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-weight:900;font-size:18px;color:#fff;background:conic-gradient(from 200deg,#7c3aed,#22d3ee,#f472b6,#7c3aed)}
+.brand b{font-size:1.02rem}.brand small{display:block;color:var(--muted);font-size:.7rem;letter-spacing:.06em}
+.back{font-size:.8rem;color:var(--muted);text-decoration:none;border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px}
+h1{font-size:1.5rem;margin:4px 0 4px;letter-spacing:-.02em}
+.sub{color:var(--muted);font-size:.88rem;margin:0 0 14px}
+.bar{display:flex;align-items:center;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.status{display:inline-flex;align-items:center;gap:8px;font-size:.78rem;font-weight:700;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 12px}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--amber);flex:none}
+.status.on i{background:var(--green);box-shadow:0 0 10px var(--green)}
+.status.off i{background:var(--red)}
+.clear{font-size:.78rem;font-weight:700;color:var(--muted);border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 12px;cursor:pointer}
+.clear:hover{color:var(--text)}
+.mpick.sel{color:#04060d;background:linear-gradient(90deg,#7c3aed,#22d3ee);border-color:transparent}
+.chat{flex:1;border:1px solid var(--line);border-radius:20px;background:linear-gradient(180deg,#0e1324e6,#0a0e1ae6);padding:16px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;min-height:320px;max-height:58vh;max-height:58dvh}
+.msg{max-width:85%;padding:10px 14px;border-radius:16px;font-size:.94rem;white-space:pre-wrap;word-break:break-word}
+.msg.user{align-self:flex-end;background:#1d2a52;border:1px solid #2c3d6e;border-bottom-right-radius:6px}
+.msg.bot{align-self:flex-start;background:#101a30;border:1px solid #22304f;border-bottom-left-radius:6px}
+.msg.sys{align-self:center;background:transparent;border:none;color:var(--muted);font-size:.8rem;text-align:center}
+.msg.wait{color:var(--muted)}
+.dots::after{content:'';animation:dots 1.2s steps(4) infinite}
+@keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+form{display:flex;gap:8px;margin-top:14px}
+input[type=text]{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:14px;color:var(--text);padding:13px 15px;font-size:.95rem;outline:none;min-width:0}
+input[type=text]:focus{border-color:#3d4a70}
+button.send{background:linear-gradient(90deg,#7c3aed,#22d3ee);color:#04060d;font-weight:800;border:none;border-radius:14px;padding:0 20px;font-size:.95rem;cursor:pointer}
+button.send:disabled{opacity:.45;cursor:wait}
+.note{color:#6c7a99;font-size:.76rem;margin-top:14px;text-align:center}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <a class="brand" href="/">
+      <span class="logo" aria-hidden="true">N</span>
+      <span><b>NeoOS</b><small>NEO AI CHAT</small></span>
+    </a>
+    <a class="back" href="/">← 홈으로</a>
+  </header>
+
+  <h1>🤖 Neo 모델에게 물어보기</h1>
+  <p class="sub">Neo-1 Plus와 Neo-1 중 골라 대화할 수 있어요. 모델 서버가 연결되면 실시간으로 답하고, 연결되지 않으면 기기 안의 오프라인 응답으로 바로 대화할 수 있어요.</p>
+  <div class="bar">
+    <span class="status" id="status"><i></i><span id="statusText">서버 확인 중…</span></span>
+    <button type="button" class="clear mpick" data-model="neo-1-plus">Neo-1 Plus</button>
+    <button type="button" class="clear mpick" data-model="neo-1">Neo-1</button>
+    <button type="button" class="clear" id="clearBtn">대화 지우기</button>
+  </div>
+
+  <div class="chat" id="chat">
+    <div class="msg sys">모델을 고르고 말을 걸어 보세요. 예: "대한민국의 수도는 어디야?", "오늘 서울 날씨 어때?"</div>
+  </div>
+
+  <form id="form">
+    <input type="text" id="input" placeholder="메시지를 입력하세요" autocomplete="off" maxlength="2000">
+    <button type="submit" class="send" id="send">보내기</button>
+  </form>
+
+  <p class="note">Neo-1 시리즈는 4o 시절(2024년 중반)까지의 지식으로 동작해서 그 이후 일은 모를 수 있어요. 작은 모델이라 틀린 답이나 반복이 있을 수 있어요. 날씨·뉴스 같은 최신 정보는 검색해서 답합니다. 대화 내용은 이 기기에만 저장돼요. 서버(VPS)가 꺼져 있으면 답할 수 없어요.</p>
+</div>
+
+<script>
+var DIRECT = "https://8091-agrbqrrn23duv6hcwf4exhnyre.instabox.tech";
+var SAME_ORIGIN = (location.hostname === 'neoos-2.vercel.app') || /\.vercel\.app$/.test(location.hostname);
+var ENDPOINTS = SAME_ORIGIN
+  ? [{health: '/api/health', chat: '/api/chat'}, {health: DIRECT + '/health', chat: DIRECT + '/chat'}]
+  : [{health: DIRECT + '/health', chat: DIRECT + '/chat'}];
+var ep = ENDPOINTS[0];
+var STORE_KEY = 'neo-chat-v1';
+var TIMEOUT_MS = 55000;
+var chat = document.getElementById('chat');
+var form = document.getElementById('form');
+var input = document.getElementById('input');
+var send = document.getElementById('send');
+var statusEl = document.getElementById('status');
+var statusText = document.getElementById('statusText');
+var chatHistory = [];
+var MODELS = {
+  'neo-1-plus': 'Neo-1 Plus',
+  'neo-1': 'Neo-1'
+};
+var DEFAULT_MODEL = 'neo-1-plus';
+var selectedModel = DEFAULT_MODEL;
+try { selectedModel = localStorage.getItem('neo-chat-model') || DEFAULT_MODEL; } catch (e) {}
+if (!MODELS[selectedModel]) selectedModel = DEFAULT_MODEL;
+function modelLabel(m){ return MODELS[m] || MODELS[DEFAULT_MODEL]; }
+var modelName = modelLabel(selectedModel);
+var picks = document.querySelectorAll('.mpick');
+function paintPicks(){
+  Array.prototype.forEach.call(picks, function(b){
+    b.className = 'clear mpick' + (b.getAttribute('data-model') === selectedModel ? ' sel' : '');
+  });
+}
+function setModel(m){
+  selectedModel = m;
+  modelName = modelLabel(m);
+  try { localStorage.setItem('neo-chat-model', m); } catch (e) {}
+  paintPicks();
+  checkHealth();
+}
+
+function addMsg(text, cls){
+  var d = document.createElement('div');
+  d.className = 'msg ' + cls;
+  d.textContent = text;
+  chat.appendChild(d);
+  chat.scrollTop = chat.scrollHeight;
+  return d;
+}
+
+function saveChat(){
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(chatHistory.slice(-50))); } catch (e) {}
+}
+
+function loadChat(){
+  var saved = [];
+  try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); } catch (e) { saved = []; }
+  if (!Array.isArray(saved)) saved = [];
+  chatHistory = saved.filter(function(m){
+    return m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string';
+  });
+  chatHistory.forEach(function(m){
+    addMsg(m.content, m.role === 'user' ? 'user' : 'bot');
+  });
+}
+
+function checkHealth(){
+  var ctrl = ('AbortController' in window) ? new AbortController() : null;
+  var killer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 8000) : null;
+  fetch(ep.health, {signal: ctrl ? ctrl.signal : undefined}).then(function(r){
+    if ((r.status === 502 || r.status === 504) && ENDPOINTS[1] && ep !== ENDPOINTS[1]) {
+      ep = ENDPOINTS[1];
+      setTimeout(checkHealth, 300);
+      return null;
+    }
+    return r.json();
+  }).then(function(j){
+    if (!j) return;
+    if (j.ok) {
+      statusEl.className = 'status on';
+      statusText.textContent = modelName + ' 작동 중 (VPS 실시간 연결)';
+    } else {
+      statusEl.className = 'status off';
+      statusText.textContent = '모델이 꺼져 있어요';
+    }
+  }).catch(function(){
+    if (ENDPOINTS[1] && ep !== ENDPOINTS[1]) { ep = ENDPOINTS[1]; setTimeout(checkHealth, 300); return; }
+    statusEl.className = 'status off';
+    statusText.textContent = '서버에 연결할 수 없어요 (눌러서 다시 확인)';
+    setTimeout(checkHealth, 5000);
+  }).finally(function(){
+    if (killer) clearTimeout(killer);
+  });
+}
+statusEl.style.cursor = 'pointer';
+statusEl.addEventListener('click', checkHealth);
+
+Array.prototype.forEach.call(picks, function(b){
+  b.addEventListener('click', function(){ setModel(b.getAttribute('data-model')); });
+});
+paintPicks();
+
+document.getElementById('clearBtn').addEventListener('click', function(){
+  chatHistory = [];
+  saveChat();
+  chat.innerHTML = '';
+  addMsg('대화를 지웠어요. 새로 말을 걸어 보세요.', 'sys');
+  input.focus();
+});
+
+input.addEventListener('keydown', function(e){
+  if (e.isComposing || e.keyCode === 229) {
+    if (e.key === 'Enter' || e.keyCode === 13) e.preventDefault();
+    e.stopPropagation();
+  }
+}, true);
+
+loadChat();
+checkHealth();
+setInterval(checkHealth, 30000);
+
+form.addEventListener('submit', function(e){
+  e.preventDefault();
+  var text = input.value.trim();
+  if (!text || send.disabled) return;
+  input.value = '';
+  addMsg(text, 'user');
+  chatHistory.push({role:'user', content:text});
+  saveChat();
+  var wait = addMsg(modelName + '이(가) 생각 중', 'bot wait');
+  var dots = document.createElement('span');
+  dots.className = 'dots';
+  wait.appendChild(dots);
+  var sec = document.createElement('span');
+  wait.appendChild(sec);
+  var started = Date.now();
+  var timer = setInterval(function(){
+    sec.textContent = ' (' + Math.round((Date.now() - started) / 1000) + '초)';
+  }, 1000);
+  send.disabled = true;
+
+  var ctrl = ('AbortController' in window) ? new AbortController() : null;
+  var killer = ctrl ? setTimeout(function(){ ctrl.abort(); }, TIMEOUT_MS) : null;
+
+  var chatOpts = {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({model: selectedModel, messages: chatHistory.slice(-12)}),
+    signal: ctrl ? ctrl.signal : undefined
+  };
+  fetch(ep.chat, chatOpts).catch(function(err){
+    if (err && err.name === 'AbortError') throw err;
+    if (ENDPOINTS[1] && ep !== ENDPOINTS[1]) { ep = ENDPOINTS[1]; return fetch(ep.chat, chatOpts); }
+    throw err;
+  }).then(function(r){
+    if ((r.status === 502 || r.status === 504) && ENDPOINTS[1] && ep !== ENDPOINTS[1]) {
+      ep = ENDPOINTS[1];
+      return fetch(ep.chat, chatOpts);
+    }
+    return r;
+  }).then(function(r){
+    return r.json().then(function(j){ return {status: r.status, body: j}; });
+  }).then(function(res){
+    if (res.status === 200 && res.body.reply) {
+      addMsg(res.body.reply, 'bot');
+      chatHistory.push({role:'assistant', content: res.body.reply});
+      saveChat();
+    } else if (res.status === 429 && res.body.error === 'busy') {
+      addMsg('지금 다른 질문에 답하는 중이에요. 답이 끝나면 다시 보내주세요.', 'sys');
+      chatHistory.pop(); saveChat();
+    } else if (res.status === 429) {
+      addMsg('사용 한도(시간당 횟수)를 넘었어요. 잠시 뒤에 다시 해주세요.', 'sys');
+      chatHistory.pop(); saveChat();
+    } else if (res.status === 503) {
+      addMsg('모델이 꺼져 있어서 답할 수 없어요.', 'sys');
+      chatHistory.pop(); saveChat();
+    } else {
+      addMsg('답을 가져오지 못했어요. 잠시 뒤에 다시 해주세요.', 'sys');
+      chatHistory.pop(); saveChat();
+    }
+  }).catch(function(err){
+    if (err && err.name === 'AbortError') {
+      addMsg('답이 너무 오래 걸려서 끊었어요. 서버가 바쁠 수 있으니 잠시 뒤에 다시 해주세요.', 'sys');
+    } else {
+      addMsg('서버(VPS)에 연결할 수 없어요. 서버가 켜져 있는지 확인해 주세요.', 'sys');
+    }
+    chatHistory.pop(); saveChat();
+    checkHealth();
+  }).finally(function(){
+    clearInterval(timer);
+    if (killer) clearTimeout(killer);
+    wait.remove();
+    send.disabled = false;
+    input.focus();
+  });
+});
+</script>
+<script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>
