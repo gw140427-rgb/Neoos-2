@@ -27,6 +27,10 @@
     {
       "source": "/ask",
       "destination": "/ask/index.html"
+    },
+    {
+      "source": "/neoos",
+      "destination": "/neoos/index.html"
     }
   ],
   "redirects": [
@@ -73,6 +77,11 @@
     {
       "source": "/ask.html",
       "destination": "/ask",
+      "permanent": true
+    },
+    {
+      "source": "/neoos.html",
+      "destination": "/neoos",
       "permanent": true
     }
   ]
