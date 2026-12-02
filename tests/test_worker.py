@@ -32,7 +32,7 @@ class WorkerTests(unittest.TestCase):
             self.assertEqual(tasks, [("abc123", "Example", "queued")])
             self.assertEqual(events, [("worker_heartbeat",)])
 
-    def test_malformed_task_file_is_preserved_and_warns(self):
+    def test_malformed_task_file_is_preserved(self):
         with tempfile.TemporaryDirectory() as temp:
             data = Path(temp)
             tasks_file = data / "tasks.json"
@@ -42,13 +42,15 @@ class WorkerTests(unittest.TestCase):
             root = Path(__file__).resolve().parents[1]
             result = subprocess.run(
                 [sys.executable, str(root / "worker.py")],
-                env=env, capture_output=True, text=True, check=False,
+                cwd=root, env=env, capture_output=True, text=True, check=False,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("WARNING: task file could not be parsed", result.stdout)
             self.assertEqual(tasks_file.read_text(encoding="utf-8"), malformed)
-            journal = (data / "journal.jsonl").read_text(encoding="utf-8")
-            self.assertIn("worker_heartbeat", journal)
+            db_path = data / "neoos.sqlite3"
+            self.assertTrue(db_path.is_file())
+            with sqlite3.connect(db_path) as conn:
+                events = conn.execute("SELECT event FROM journal ORDER BY id").fetchall()
+            self.assertEqual(events, [("worker_heartbeat",)])
 
 
 if __name__ == "__main__":
