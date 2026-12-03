@@ -31,6 +31,14 @@
     {
       "source": "/neoos",
       "destination": "/neoos/index.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/privacy/index.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/terms/index.html"
     }
   ],
   "redirects": [
@@ -82,6 +90,16 @@
     {
       "source": "/neoos.html",
       "destination": "/neoos",
+      "permanent": true
+    },
+    {
+      "source": "/privacy.html",
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/terms.html",
+      "destination": "/terms",
       "permanent": true
     }
   ]
