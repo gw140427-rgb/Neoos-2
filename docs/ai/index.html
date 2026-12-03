@@ -24,6 +24,15 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:12p
 .logo{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-weight:900;font-size:18px;color:#fff;background:conic-gradient(from 200deg,#7c3aed,#22d3ee,#f472b6,#7c3aed)}
 .brand b{font-size:1.02rem}.brand small{display:block;color:var(--muted);font-size:.7rem;letter-spacing:.06em}
 .back{font-size:.8rem;color:var(--muted);text-decoration:none;border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px}
+.headright{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.authbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.authbar[hidden]{display:none}
+.authbtn{font:inherit;font-size:.8rem;font-weight:700;color:var(--text);border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px;cursor:pointer}
+.authbtn[hidden]{display:none}
+.authuser{font-size:.8rem;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.authuser[hidden]{display:none}
+.authban{font-size:.76rem;font-weight:700;color:#fca5a5;border:1px solid #7f1d1d;background:#2a0d0dcc;padding:6px 10px;border-radius:999px}
+.authban[hidden]{display:none}
 h1{font-size:1.5rem;margin:4px 0 4px;letter-spacing:-.02em}
 .sub{color:var(--muted);font-size:.88rem;margin:0 0 14px}
 .bar{display:flex;align-items:center;gap:8px;margin-bottom:16px;flex-wrap:wrap}
@@ -48,6 +57,16 @@ input[type=text]:focus{border-color:#3d4a70}
 button.send{background:linear-gradient(90deg,#7c3aed,#22d3ee);color:#04060d;font-weight:800;border:none;border-radius:14px;padding:0 20px;font-size:.95rem;cursor:pointer}
 button.send:disabled{opacity:.45;cursor:wait}
 .note{color:#6c7a99;font-size:.76rem;margin-top:14px;text-align:center}
+[data-neo-report][hidden]{display:none}
+.reportrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.reportpanel{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:14px;flex-direction:column;gap:10px;margin-bottom:16px}
+.reportpanel[hidden]{display:none}
+.rfield{display:flex;flex-direction:column;gap:5px;font-size:.8rem;font-weight:700;color:var(--muted)}
+.rfield input,.rfield select,.rfield textarea{background:#0a0e1b;border:1px solid var(--line);border-radius:10px;color:var(--text);padding:9px 11px;font:inherit;font-size:.88rem;font-weight:400}
+.reportdone{color:var(--green);font-size:.8rem;font-weight:700}
+.reportdone[hidden]{display:none}
+.reportfail{color:var(--red);font-size:.8rem;font-weight:700}
+.reportfail[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -57,7 +76,15 @@ button.send:disabled{opacity:.45;cursor:wait}
       <span class="logo" aria-hidden="true">N</span>
       <span><b>NeoOS</b><small>NEO AI CHAT</small></span>
     </a>
-    <a class="back" href="/">← 홈으로</a>
+    <div class="headright">
+      <div class="authbar" data-neo-auth hidden>
+        <span class="authuser" data-neo-auth-user hidden></span>
+        <span class="authban" data-neo-auth-banned hidden>이용이 정지된 계정이에요</span>
+        <button type="button" class="authbtn" data-neo-auth-login>Google로 로그인</button>
+        <button type="button" class="authbtn" data-neo-auth-logout hidden>로그아웃</button>
+      </div>
+      <a class="back" href="/">← 홈으로</a>
+    </div>
   </header>
 
   <h1>🤖 Neo 모델에게 물어보기</h1>
@@ -68,6 +95,33 @@ button.send:disabled{opacity:.45;cursor:wait}
     <button type="button" class="clear mpick" data-model="neo-1-plus">Neo-1 Plus</button>
     <button type="button" class="clear mpick" data-model="neo-1">Neo-1</button>
     <button type="button" class="clear" id="clearBtn">대화 지우기</button>
+  </div>
+
+  <div data-neo-report hidden>
+    <div class="reportrow">
+      <button type="button" class="clear" data-neo-report-toggle>🚨 문제 사용자 신고</button>
+      <span class="reportdone" data-neo-report-done hidden>신고가 접수됐어요. 운영자가 확인할게요.</span>
+    </div>
+    <form class="reportpanel" data-neo-report-form hidden>
+      <label class="rfield">신고 대상
+        <input type="text" data-neo-report-target maxlength="120" placeholder="닉네임·이메일·어떤 상황인지" required>
+      </label>
+      <label class="rfield">사유
+        <select data-neo-report-reason>
+          <option value="abuse">남용·스팸</option>
+          <option value="hate">욕설·혐오</option>
+          <option value="illegal">불법 사용 시도</option>
+          <option value="etc">기타</option>
+        </select>
+      </label>
+      <label class="rfield">상세 내용
+        <textarea data-neo-report-detail maxlength="1000" rows="3" placeholder="무슨 일이 있었는지 적어 주세요"></textarea>
+      </label>
+      <div class="reportrow">
+        <button type="submit" class="clear">신고 접수</button>
+        <span class="reportfail" data-neo-report-fail hidden>접수에 실패했어요. 잠시 뒤에 다시 해주세요.</span>
+      </div>
+    </form>
   </div>
 
   <div class="chat" id="chat">
@@ -279,6 +333,8 @@ form.addEventListener('submit', function(e){
   });
 });
 </script>
+<script src="/auth.js"></script>
+<script src="/report.js"></script>
 <script>
   window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
 </script>

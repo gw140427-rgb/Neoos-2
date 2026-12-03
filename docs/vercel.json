@@ -39,6 +39,10 @@
     {
       "source": "/terms",
       "destination": "/terms/index.html"
+    },
+    {
+      "source": "/admin",
+      "destination": "/admin/index.html"
     }
   ],
   "redirects": [
@@ -100,6 +104,11 @@
     {
       "source": "/terms.html",
       "destination": "/terms",
+      "permanent": true
+    },
+    {
+      "source": "/admin.html",
+      "destination": "/admin",
       "permanent": true
     }
   ]

@@ -36,6 +36,15 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
 .toplinks{display:flex;gap:7px;flex-wrap:wrap}
 .toplinks a{text-decoration:none;font-size:.8rem;color:var(--muted);border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px;transition:.15s}
 .toplinks a:hover{color:#fff;border-color:#3d4a70}
+.authbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.authbar[hidden]{display:none}
+.authbtn{font:inherit;font-size:.8rem;font-weight:700;color:var(--text);border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px;cursor:pointer;transition:.15s}
+.authbtn:hover{border-color:#3d4a70}
+.authbtn[hidden]{display:none}
+.authuser{font-size:.8rem;color:var(--muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.authuser[hidden]{display:none}
+.authban{font-size:.76rem;font-weight:700;color:#fca5a5;border:1px solid #7f1d1d;background:#2a0d0dcc;padding:6px 10px;border-radius:999px}
+.authban[hidden]{display:none}
 
 .hero{text-align:center;padding:14px 0 30px}
 .kicker{display:inline-flex;align-items:center;gap:8px;font-size:.72rem;font-weight:800;letter-spacing:.16em;color:#c4b5fd;border:1px solid #43318a;background:#1a1038cc;padding:6px 12px;border-radius:999px}
@@ -95,6 +104,12 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
       <a href="/ask" data-app="ask">⌨ ask-cli</a>
       <a href="/neoos" data-app="neoos">💿 NeoOS 설치</a>
     </nav>
+    <div class="authbar" data-neo-auth hidden>
+      <span class="authuser" data-neo-auth-user hidden></span>
+      <span class="authban" data-neo-auth-banned hidden>이용이 정지된 계정이에요</span>
+      <button type="button" class="authbtn" data-neo-auth-login>Google로 로그인</button>
+      <button type="button" class="authbtn" data-neo-auth-logout hidden>로그아웃</button>
+    </div>
   </header>
 
   <section class="hero">
@@ -197,6 +212,7 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
 
 })();
 </script>
+<script src="/auth.js"></script>
 <script>
   window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
 </script>

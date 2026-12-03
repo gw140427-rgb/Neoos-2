@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#05060c">
+<meta name="description" content="NeoOS 운영자 전용 관리자 페이지. 신고 확인과 사용자 정지 처리를 합니다.">
+<meta name="robots" content="noindex,nofollow">
+<title>관리자 · NeoOS</title>
+<style>
+:root{color-scheme:dark;--bg:#05060c;--panel:#0c1020;--line:#232a44;--text:#f2f5ff;--muted:#9aa6c6;--violet:#8b5cf6;--cyan:#22d3ee;--green:#4ade80;--amber:#fbbf24;--red:#f87171}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--text);font:16px/1.6 system-ui,-apple-system,"Noto Sans KR","Segoe UI",Roboto,sans-serif;
+background:radial-gradient(ellipse 70% 45% at 12% -8%,#3b1a7a55 0,transparent 60%),radial-gradient(ellipse 60% 40% at 92% 0%,#0e4a5e66 0,transparent 55%),var(--bg)}
+.page{max-width:880px;margin:0 auto;padding:22px 16px 40px}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:inherit}
+.logo{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-weight:900;font-size:18px;color:#fff;background:conic-gradient(from 200deg,#7c3aed,#22d3ee,#f472b6,#7c3aed)}
+.brand b{font-size:1.02rem}.brand small{display:block;color:var(--muted);font-size:.7rem;letter-spacing:.06em}
+.headright{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.back{font-size:.8rem;color:var(--muted);text-decoration:none;border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px}
+.authbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.authbar[hidden]{display:none}
+.authbtn{font:inherit;font-size:.8rem;font-weight:700;color:var(--text);border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px;cursor:pointer}
+.authbtn[hidden]{display:none}
+.authuser{font-size:.8rem;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.authuser[hidden]{display:none}
+.authban{font-size:.76rem;font-weight:700;color:#fca5a5;border:1px solid #7f1d1d;background:#2a0d0dcc;padding:6px 10px;border-radius:999px}
+.authban[hidden]{display:none}
+h1{font-size:1.5rem;margin:4px 0 4px;letter-spacing:-.02em}
+h2{font-size:1.05rem;margin:26px 0 10px}
+.sub{color:var(--muted);font-size:.88rem;margin:0 0 14px}
+.card{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:16px;margin-bottom:16px}
+.card p{margin:0;color:var(--muted);font-size:.9rem}
+table{width:100%;border-collapse:collapse;font-size:.84rem}
+th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top;word-break:break-word}
+th{color:var(--muted);font-size:.74rem;letter-spacing:.04em}
+.btn{font:inherit;font-size:.76rem;font-weight:700;color:var(--text);border:1px solid var(--line);background:#0a0e1b;border-radius:999px;padding:5px 10px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#3d4a70}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.danger{color:#fca5a5;border-color:#7f1d1d}
+.btn.good{color:#a7f3d0;border-color:#166534}
+.actions{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:4px 6px;font:inherit;font-size:.78rem}
+.pill{display:inline-block;font-size:.7rem;font-weight:800;border-radius:999px;padding:2px 8px;border:1px solid var(--line);color:var(--muted)}
+.pill.ban{color:#fca5a5;border-color:#7f1d1d}
+.pill.ok{color:#a7f3d0;border-color:#166534}
+.empty{color:var(--muted);font-size:.86rem;padding:10px 2px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <a class="brand" href="/">
+      <span class="logo" aria-hidden="true">N</span>
+      <span><b>NeoOS</b><small>ADMIN</small></span>
+    </a>
+    <div class="headright">
+      <div class="authbar" data-neo-auth hidden>
+        <span class="authuser" data-neo-auth-user hidden></span>
+        <span class="authban" data-neo-auth-banned hidden>이용이 정지된 계정이에요</span>
+        <button type="button" class="authbtn" data-neo-auth-login>Google로 로그인</button>
+        <button type="button" class="authbtn" data-neo-auth-logout hidden>로그아웃</button>
+      </div>
+      <a class="back" href="/">← 홈으로</a>
+    </div>
+  </header>
+
+  <h1>🛠 관리자</h1>
+  <p class="sub">신고 확인과 사용자 정지 처리는 운영자 계정으로 로그인했을 때만 열립니다. 관리자 여부는 DB의 <b>admins</b> 테이블로 정해집니다.</p>
+
+  <section class="card" id="adminOff">
+    <p><b>아직 로그인 연동 전이에요.</b> Supabase 프로젝트를 만들고 <b>docs/auth.js</b>에 값을 채우면 아래 기능이 활성화됩니다. 지금 버튼은 미리보기(비활성) 상태입니다.</p>
+    <h2>신고 목록</h2>
+    <div class="actions">
+      <button type="button" class="btn" disabled>확인</button>
+      <button type="button" class="btn good" disabled>조치 완료</button>
+      <button type="button" class="btn" disabled>반려</button>
+    </div>
+    <h2>사용자 정지</h2>
+    <div class="actions">
+      <select class="days" disabled><option>7일</option></select>
+      <button type="button" class="btn danger" disabled>기간 정지</button>
+      <button type="button" class="btn danger" disabled>영구밴</button>
+      <button type="button" class="btn" disabled>해제</button>
+    </div>
+  </section>
+
+  <section class="card" id="adminNeedLogin" hidden>
+    <p>먼저 위쪽 <b>Google로 로그인</b> 버튼으로 운영자 계정에 로그인해 주세요.</p>
+  </section>
+
+  <section class="card" id="adminDenied" hidden>
+    <p>이 계정은 관리자가 아니에요. 운영자 계정을 <b>admins</b> 테이블에 등록해야 열립니다 (등록 방법은 supabase/README.md 참고).</p>
+  </section>
+
+  <main id="adminMain" hidden>
+    <h2>🚨 신고 목록</h2>
+    <div class="card">
+      <div class="empty" id="reportsEmpty">불러오는 중…</div>
+      <table id="reportsTable" hidden>
+        <thead><tr><th>접수</th><th>대상</th><th>사유</th><th>상세</th><th>상태</th><th>처리</th></tr></thead>
+        <tbody id="reportsBody"></tbody>
+      </table>
+    </div>
+
+    <h2>👥 사용자 목록</h2>
+    <div class="card">
+      <div class="empty" id="usersEmpty">불러오는 중…</div>
+      <table id="usersTable" hidden>
+        <thead><tr><th>이메일</th><th>닉네임</th><th>가입</th><th>상태</th><th>조치</th></tr></thead>
+        <tbody id="usersBody"></tbody>
+      </table>
+    </div>
+  </main>
+</div>
+
+<script src="/auth.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var off = document.getElementById('adminOff');
+  var needLogin = document.getElementById('adminNeedLogin');
+  var denied = document.getElementById('adminDenied');
+  var main = document.getElementById('adminMain');
+  var client = null;
+  var loaded = false;
+
+  function show(el) {
+    [off, needLogin, denied, main].forEach(function (x) { x.hidden = x !== el; });
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function day(iso) { return iso ? String(iso).slice(0, 10) : '-'; }
+
+  var REASONS = { abuse: '남용·스팸', hate: '욕설·혐오', illegal: '불법 사용 시도', etc: '기타' };
+  var STATUSES = { pending: '대기', reviewed: '확인', actioned: '조치 완료', dismissed: '반려' };
+
+  function banState(p) {
+    if (p.banned_forever) return { label: '영구밴', cls: 'ban' };
+    if (p.banned_until && new Date(p.banned_until).getTime() > Date.now()) {
+      return { label: day(p.banned_until) + '까지 정지', cls: 'ban' };
+    }
+    return { label: '정상', cls: 'ok' };
+  }
+
+  function loadReports() {
+    var empty = document.getElementById('reportsEmpty');
+    var table = document.getElementById('reportsTable');
+    var body = document.getElementById('reportsBody');
+    client.from('reports')
+      .select('id,target_label,reason,detail,status,created_at')
+      .order('created_at', { ascending: false })
+      .limit(100)
+      .then(function (res) {
+        var rows = (res && res.data) || [];
+        if (!rows.length) { empty.textContent = '접수된 신고가 없어요.'; table.hidden = true; return; }
+        empty.hidden = true;
+        table.hidden = false;
+        body.innerHTML = rows.map(function (r) {
+          return '<tr>' +
+            '<td>' + esc(day(r.created_at)) + '</td>' +
+            '<td>' + esc(r.target_label || '-') + '</td>' +
+            '<td>' + esc(REASONS[r.reason] || r.reason) + '</td>' +
+            '<td>' + esc(r.detail || '-') + '</td>' +
+            '<td>' + esc(STATUSES[r.status] || r.status) + '</td>' +
+            '<td><div class="actions">' +
+              '<button type="button" class="btn" data-report="' + esc(r.id) + '" data-status="reviewed">확인</button>' +
+              '<button type="button" class="btn good" data-report="' + esc(r.id) + '" data-status="actioned">조치 완료</button>' +
+              '<button type="button" class="btn" data-report="' + esc(r.id) + '" data-status="dismissed">반려</button>' +
+            '</div></td></tr>';
+        }).join('');
+      }, function () { empty.textContent = '신고 목록을 불러오지 못했어요.'; });
+  }
+
+  function loadUsers() {
+    var empty = document.getElementById('usersEmpty');
+    var table = document.getElementById('usersTable');
+    var body = document.getElementById('usersBody');
+    client.from('profiles')
+      .select('id,email,nickname,created_at,banned_until,banned_forever')
+      .order('created_at', { ascending: false })
+      .limit(200)
+      .then(function (res) {
+        var rows = (res && res.data) || [];
+        if (!rows.length) { empty.textContent = '가입한 사용자가 없어요.'; table.hidden = true; return; }
+        empty.hidden = true;
+        table.hidden = false;
+        body.innerHTML = rows.map(function (p) {
+          var st = banState(p);
+          return '<tr>' +
+            '<td>' + esc(p.email || '-') + '</td>' +
+            '<td>' + esc(p.nickname || '-') + '</td>' +
+            '<td>' + esc(day(p.created_at)) + '</td>' +
+            '<td><span class="pill ' + st.cls + '">' + esc(st.label) + '</span></td>' +
+            '<td><div class="actions">' +
+              '<select class="days" data-days="' + esc(p.id) + '">' +
+                '<option value="1">1일</option><option value="7" selected>7일</option><option value="30">30일</option>' +
+              '</select>' +
+              '<button type="button" class="btn danger" data-ban="' + esc(p.id) + '">기간 정지</button>' +
+              '<button type="button" class="btn danger" data-forever="' + esc(p.id) + '">영구밴</button>' +
+              '<button type="button" class="btn" data-unban="' + esc(p.id) + '">해제</button>' +
+            '</div></td></tr>';
+        }).join('');
+      }, function () { empty.textContent = '사용자 목록을 불러오지 못했어요.'; });
+  }
+
+  function updateProfile(id, patch) {
+    client.from('profiles').update(patch).eq('id', id).then(function () { loadUsers(); });
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!client || !t || !t.getAttribute) return;
+    var reportId = t.getAttribute('data-report');
+    if (reportId) {
+      client.from('reports').update({ status: t.getAttribute('data-status') })
+        .eq('id', reportId).then(function () { loadReports(); });
+      return;
+    }
+    var banId = t.getAttribute('data-ban');
+    if (banId) {
+      var sel = document.querySelector('[data-days="' + banId + '"]');
+      var days = sel ? parseInt(sel.value, 10) || 7 : 7;
+      updateProfile(banId, { banned_until: new Date(Date.now() + days * 86400000).toISOString() });
+      return;
+    }
+    var foreverId = t.getAttribute('data-forever');
+    if (foreverId) { updateProfile(foreverId, { banned_forever: true }); return; }
+    var unbanId = t.getAttribute('data-unban');
+    if (unbanId) { updateProfile(unbanId, { banned_until: null, banned_forever: false }); }
+  });
+
+  if (!window.NeoAuth || !window.NeoAuth.configured) { show(off); return; }
+  show(needLogin);
+
+  window.NeoAuth.onAuthChange(function (session) {
+    if (!session || !session.user) { show(needLogin); loaded = false; return; }
+    client = window.NeoAuth.getClient();
+    if (!client) { show(needLogin); return; }
+    client.from('admins').select('user_id').eq('user_id', session.user.id).maybeSingle()
+      .then(function (res) {
+        if (!res || !res.data) { show(denied); return; }
+        show(main);
+        if (!loaded) { loaded = true; loadReports(); loadUsers(); }
+      }, function () { show(denied); });
+  });
+})();
+</script>
+<script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>
