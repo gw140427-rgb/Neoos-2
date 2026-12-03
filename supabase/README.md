@@ -1,15 +1,15 @@
-# Supabase 구글 로그인 + 신고/관리자 — 준비 상태와 남은 단계
+# Supabase GitHub·이메일 로그인 + 신고/관리자 — 상태와 남은 단계
 
-Neoos-2 사이트(메인 `/`, AI 채팅 `/ai`, 관리자 `/admin`)에 Supabase 구글 로그인을 붙이기 위한 준비물.
-코드 쪽 준비는 끝나 있고, **Supabase 프로젝트를 만든 뒤 값 두 개만 채우면** 로그인 버튼이 켜진다.
-프로젝트가 없는 지금은 로그인·신고 UI가 숨겨져 있고 관리자 페이지는 비활성 미리보기만 보여서,
-사이트는 전과 똑같이 동작한다.
+Neoos-2 사이트(메인 `/`, AI 채팅 `/ai`, 관리자 `/admin`)의 Supabase 로그인 기록.
+2026-12-03에 프로젝트 생성·GitHub/이메일 제공자 활성화·auth.js 값 입력까지 끝나서
+로그인 버튼이 실제로 켜졌다. 구글 로그인은 Google Cloud Console 접근 제한(감독 계정)으로 보류 중.
+남은 수동 단계는 아래 체크리스트의 미완료 항목뿐이다.
 
 ## 만들어진 것
 
 | 파일 | 내용 |
 | --- | --- |
-| `docs/auth.js` | 공용 로그인 모듈. 구글 로그인 버튼, 로그인 상태 표시(이름·이메일 + 로그아웃), 세션 유지(새로고침해도 유지), 밴 계정이면 정지 안내 표시, `NeoAuth` 공개 인터페이스(세션/토큰/변경 구독) |
+| `docs/auth.js` | 공용 로그인 모듈. GitHub·이메일 로그인, 로그인 상태 표시(이름·이메일 + 로그아웃), 세션 유지(새로고침해도 유지), 밴 계정이면 정지 안내 표시, `NeoAuth` 공개 인터페이스(세션/토큰/변경 구독) |
 | `docs/report.js` | /ai 신고 모듈. 로그인한 사용자에게만 신고 버튼·폼 표시, 접수하면 `reports`에 insert |
 | `docs/index.html`, `docs/ai/index.html` | 헤더에 로그인 영역(`[data-neo-auth]`) 추가. /ai에는 신고 영역(`[data-neo-report]`)도 추가. 값이 비어 있으면 숨김 |
 | `docs/admin/index.html` | 운영자 전용 `/admin` 페이지. 신고 목록 처리 + 사용자 목록에서 기간 정지/영구밴/해제. 미연동 상태에서는 비활성 미리보기 |
@@ -18,7 +18,7 @@ Neoos-2 사이트(메인 `/`, AI 채팅 `/ai`, 관리자 `/admin`)에 Supabase �
 ## DB 구조 요약
 
 ### `profiles` (auth.users와 1:1)
-- `email`, `nickname` — 가입 트리거가 구글 프로필에서 채움
+- `email`, `nickname` — 가입 트리거가 로그인 제공자 정보에서 채움
 - `banned_until` — 기간 정지 종료 시각. **지나면 자동 해제**로 취급 (해제 작업 불필요)
 - `banned_forever` — 영구 정지
 - RLS: 본인 프로필은 본인이, 전체는 관리자가 읽기/수정. 밴 컬럼은 가드 트리거가 막아서
@@ -35,23 +35,22 @@ Neoos-2 사이트(메인 `/`, AI 채팅 `/ai`, 관리자 `/admin`)에 Supabase �
   `reason`(abuse/hate/illegal/etc), `detail`, `status`(pending→reviewed→actioned/dismissed), `created_at`
 - RLS: 접수는 본인 이름으로만, 읽기는 본인 신고 + 관리자 전체, 처리는 관리자만
 
-## 프로젝트를 만든 뒤 채울 것 (체크리스트)
+## 남은 단계 체크리스트
 
-1. [ ] supabase.com에서 프로젝트 생성 (리전은 서울 `ap-northeast-2` 권장)
-2. [ ] 대시보드 SQL Editor에서 `supabase/schema.sql` 실행
-3. [ ] Google Cloud Console에서 OAuth 클라이언트(웹)를 만들고,
-       Supabase 대시보드 Authentication → Providers → Google에 ID/Secret 등록
-4. [ ] Authentication → URL Configuration에 리디렉션 URL 등록
-       - `https://neoos-2.vercel.app/**`
-       - 로컬 확인할 때만 `http://localhost:8000/**` 등
-5. [ ] `docs/auth.js` 맨 위 상수 두 개 입력 후 커밋·배포
-       - `SUPABASE_URL` = Project URL (`https://<ref>.supabase.co`)
-       - `SUPABASE_ANON_KEY` = Settings → API → **anon public** 키
+1. [x] supabase.com에서 프로젝트 생성 (서울 `ap-northeast-2`, 프로젝트 `tqsppgvcudzpyqviikbg`)
+2. [ ] 대시보드 SQL Editor에서 **`supabase/schema-auth-addon.sql` 실행** ← 아직 안 됨!
+       실제 DB를 대조해 보니 schema.sql이 아니라 다른 앱용 스키마(teams/projects/tasks)가
+       들어가 있었고, profiles에 밴 컬럼이 없고 admins/reports 테이블이 없었다.
+       schema.sql 전체가 아니라 부족분만 채우는 addon 파일을 따로 만들었으니 그걸 실행한다.
+       (실행 전에는 신고 접수·밴 표시·관리자 페이지가 DB 오류로 동작하지 않는다)
+3. [x] GitHub OAuth 앱 생성 → Supabase Providers → GitHub 활성화
+       이메일(매직링크) 제공자도 활성화됨. 구글은 감독 계정 제한으로 보류.
+4. [x] Authentication → URL Configuration에 Site URL·리디렉션 URL 등록
+5. [x] `docs/auth.js` 상수 입력 (Project URL + publishable 키) 후 배포
        - ⚠️ `service_role` 키는 공개 코드에 절대 넣지 않는다. 박스 서버 환경변수 전용.
 6. [ ] 운영자 계정으로 한 번 로그인한 뒤, SQL Editor에서 그 계정을 `admins`에 등록
-       → `/admin` 페이지가 열린다
-7. [ ] 로그인 출시 시점에 **개인정보 처리방침 개정** (이메일·닉네임 수집이 시작되므로
-       `/privacy`의 "수집하지 않음" 문구를 실제에 맞게 고쳐야 함)
+       → `/admin` 페이지가 열린다 (2번을 먼저 실행해야 테이블이 있다)
+7. [x] 개인정보 처리방침 개정 (로그인 수집 항목 반영, 2026-12-03 배포)
 
 ## 관리자 페이지 (`/admin`) 동작 방식
 

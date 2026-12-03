@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07101d">
-<meta name="description" content="NeoOS 개인정보 처리방침 — 회원가입 없이 운영하며 개인정보를 수집하지 않습니다.">
+<meta name="description" content="NeoOS 개인정보 처리방침 — 로그인 시 수집하는 계정 정보와 AI 채팅에서 처리되는 정보를 안내합니다.">
 <title>개인정보 처리방침 · NeoOS</title>
 <link rel="canonical" href="https://neoos-2.vercel.app/privacy">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="NeoOS">
 <meta property="og:title" content="개인정보 처리방침 · NeoOS">
-<meta property="og:description" content="NeoOS 개인정보 처리방침 — 회원가입 없이 운영하며 개인정보를 수집하지 않습니다.">
+<meta property="og:description" content="NeoOS 개인정보 처리방침 — 로그인 시 수집하는 계정 정보와 AI 채팅에서 처리되는 정보를 안내합니다.">
 <meta property="og:url" content="https://neoos-2.vercel.app/privacy">
 <meta name="twitter:card" content="summary">
 <style>
@@ -24,8 +24,13 @@ ul{padding-left:20px;color:var(--muted);margin:10px 0 0}li{margin:6px 0}.notice{
 </head>
 <body><main>
 <header class="top"><a class="brand" href="/">◈ NeoOS</a><nav class="nav"><a href="/">홈</a><a href="/ai">AI</a><a href="/terms">이용약관</a></nav></header>
-<section class="hero"><span class="eyebrow">PRIVACY · 개인정보</span><h1>개인정보<br><span>처리방침</span></h1><p>NeoOS는 회원가입과 로그인 없이 운영되는 사이트로, 이름·이메일 같은 개인정보를 수집하지 않습니다. 이 방침은 사이트 이용 과정에서 처리되는 최소한의 정보를 사실대로 안내합니다.</p></section>
-<section class="panel"><h2>1. 수집하는 개인정보</h2><p class="lead">없습니다. 이 사이트는 계정 기능이 없어 회원가입을 받지 않으며, 이름·전화번호·이메일 주소 같은 개인정보를 수집하거나 저장하지 않습니다.</p></section>
+<section class="hero"><span class="eyebrow">PRIVACY · 개인정보</span><h1>개인정보<br><span>처리방침</span></h1><p>NeoOS는 로그인 없이도 이용할 수 있는 사이트입니다. 다만 GitHub 로그인이나 이메일 로그인을 이용하면 계정 확인에 필요한 최소한의 정보가 수집됩니다. 이 방침은 사이트 이용 과정에서 처리되는 정보를 사실대로 안내합니다.</p></section>
+<section class="panel"><h2>1. 로그인 시 수집하는 개인정보</h2><p class="lead">로그인하지 않으면 계정 정보를 수집하지 않습니다. 로그인을 이용하는 경우에만 아래 정보를 수집합니다.</p><ul>
+<li>수집 항목: 이메일 주소, 계정 식별자(사용자 ID), 닉네임(GitHub 이름 등 로그인 제공자가 전달하는 표시 이름)</li>
+<li>수집 목적: 로그인 상태 유지와 본인 식별, 신고 처리, 이용 정지(밴) 같은 계정 관리</li>
+<li>보관 기간: 계정을 유지하는 동안 보관하고, 계정 삭제 시 지체 없이 파기합니다.</li>
+<li>로그인 인증과 계정 정보 저장은 Supabase(서울 리전)에 처리를 위탁합니다. GitHub로 로그인하는 경우 인증 과정에서 GitHub로 이동하며, 그 과정에는 GitHub의 개인정보 처리방침이 적용됩니다.</li>
+</ul></section>
 <section class="panel"><h2>2. AI 채팅 이용 시 처리되는 정보</h2><ul>
 <li>AI 채팅(/ai)에 입력한 내용은 답변을 만들기 위해 서버로 전송되어, 서버에서 직접 운영하는 로컬 AI 모델(Ollama)로 처리됩니다. 외부 AI 서비스로 전송되지 않습니다.</li>
 <li>서버는 입력한 대화 내용을 별도의 파일이나 데이터베이스에 저장하지 않습니다.</li>
@@ -34,8 +39,9 @@ ul{padding-left:20px;color:var(--muted);margin:10px 0 0}li{margin:6px 0}.notice{
 </ul></section>
 <section class="panel"><h2>3. 접속 IP의 일시적 처리</h2><p class="lead">과도한 자동 요청 같은 남용을 막기 위해, 서버는 접속 IP 주소별로 요청 횟수를 세어 제한합니다. 이 과정에서 IP 주소는 서버 메모리에만 일시적으로 머물고, 제한 시간이 지나면 자동으로 비워집니다. 별도로 저장하거나 다른 목적으로 사용하지 않습니다.</p></section>
 <section class="panel"><h2>4. 방문 통계</h2><p class="lead">이 사이트는 호스팅 제공자인 Vercel의 웹 분석 기능을 사용합니다. 방문 통계 처리는 Vercel의 개인정보 처리방침을 따릅니다.</p></section>
-<section class="panel"><h2>5. 제3자 제공</h2><p class="lead">수집하는 개인정보가 없으므로, 개인정보를 제3자에게 제공하지 않습니다.</p></section>
-<section class="panel"><h2>6. 문의</h2><p class="lead">개인정보 처리에 대한 문의는 <a href="https://github.com/gw140427-rgb/Neoos-2/issues" target="_blank" rel="noopener">GitHub 저장소 이슈</a>로 남겨 주세요.</p></section>
+<section class="panel"><h2>5. 제3자 제공 및 처리 위탁</h2><p class="lead">개인정보를 제3자에게 제공하지 않습니다. 다만 로그인 기능 운영을 위해 인증·계정 데이터베이스 처리를 Supabase에 위탁하고 있으며(1항 참고), 위탁 범위 밖의 목적으로 정보를 사용하지 않습니다.</p></section>
+<section class="panel"><h2>6. 이용자의 권리</h2><p class="lead">로그인한 이용자는 언제든지 본인 계정 정보의 열람·정정·삭제를 요청할 수 있습니다. 로그아웃은 사이트 상단의 로그아웃 버튼으로 할 수 있고, 계정 삭제나 정보 삭제 요청은 아래 문의 창구로 남겨 주세요. 요청을 받으면 지체 없이 처리합니다.</p></section>
+<section class="panel"><h2>7. 문의</h2><p class="lead">개인정보 처리에 대한 문의는 <a href="https://github.com/gw140427-rgb/Neoos-2/issues" target="_blank" rel="noopener">GitHub 저장소 이슈</a>로 남겨 주세요.</p></section>
 <p class="notice">시행일: 2026년 12월 3일 · 내용이 바뀌면 이 페이지에 새 시행일과 함께 게시합니다.</p>
 <p class="foot">© 2026 NeoOS · <a href="/privacy">개인정보 처리방침</a> · <a href="/terms">이용약관</a></p>
 </main><script>
