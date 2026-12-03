@@ -3,6 +3,12 @@
 // The browser talks only to this function; the node address and API token stay
 // in the deployment environment. Without NEOOS_BACKEND_URL it fails closed.
 //
+// Caller authentication: every non-OPTIONS request must carry a Supabase
+// access token (Authorization: Bearer <jwt>) from a signed-in site session.
+// The token is verified against the Supabase Auth API before anything else —
+// including the backend_not_configured fallback — so reconnecting the Podroid
+// backend never exposes container control to anonymous callers.
+//
 // Allowed surface:
 //   GET    /api/instances                    -> list + live stats
 //   POST   /api/instances                    -> create a guest container
@@ -21,16 +27,59 @@ const ROUTES = [
   { method: 'DELETE', path: ITEM }
 ];
 
+// Supabase project that issues the site login sessions (docs/auth.js).
+// The publishable key is a public browser key; it only identifies the project
+// to the Auth API — the caller's own JWT is what gets verified.
+const SUPABASE_URL = (process.env.SUPABASE_URL || 'https://tqsppgvcudzpyqviikbg.supabase.co').trim().replace(/\/+$/, '');
+const SUPABASE_ANON_KEY = 'sb_publishable_T4BL6XgVWiKKZm0DFqIQAw_eIPQBuNz';
+
+// Only the site itself (Vercel + the GitHub Pages mirror of docs/) may call
+// this gateway cross-origin.
+const ALLOWED_ORIGINS = [
+  'https://neoos-2.vercel.app',
+  'https://gw140427-rgb.github.io'
+];
+
 function allowedMethods(path) {
   const methods = ROUTES.filter((route) => route.path.test(path)).map((route) => route.method);
   return Array.from(new Set(methods)).concat('OPTIONS').join(', ');
 }
 
 function cors(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization');
   res.setHeader('Access-Control-Max-Age', '86400');
+}
+
+// Echo the request origin only when it is one of the site's own origins;
+// anything else gets no Access-Control-Allow-Origin and the browser blocks it.
+function applyCorsOrigin(req, res) {
+  const origin = String((req.headers && req.headers.origin) || '');
+  res.setHeader('Vary', 'Origin');
+  if (ALLOWED_ORIGINS.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  }
+}
+
+// Verify the caller's Supabase access token with the Auth API.
+// Returns the user object for a live session, null for anything else.
+async function verifyCaller(req) {
+  const header = String((req.headers && req.headers.authorization) || '');
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  if (!match) return null;
+  const token = match[1].trim();
+  if (!token) return null;
+  try {
+    const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: { Authorization: `Bearer ${token}`, apikey: SUPABASE_ANON_KEY },
+      redirect: 'error'
+    });
+    if (!response.ok) return null;
+    const user = await response.json();
+    return user && user.id ? user : null;
+  } catch (err) {
+    return null;
+  }
 }
 
 function validCreateBody(text) {
@@ -58,11 +107,24 @@ function bodyText(req) {
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   cors(res);
+  applyCorsOrigin(req, res);
 
   const method = (req.method || 'GET').toUpperCase();
   if (method === 'OPTIONS') {
     res.setHeader('Allow', 'GET, POST, DELETE, OPTIONS');
     return res.status(204).end();
+  }
+
+  // Every real call needs a signed-in site session — no exceptions, so the
+  // local-engine fallback signal below is only ever revealed to signed-in
+  // users and anonymous probes learn nothing about the backend state.
+  const caller = await verifyCaller(req);
+  if (!caller) {
+    res.setHeader('WWW-Authenticate', 'Bearer');
+    return res.status(401).json({
+      error: 'unauthorized',
+      message: '로그인이 필요합니다. 사이트에서 로그인한 뒤 다시 시도해 주세요.'
+    });
   }
 
   const BACKEND_URL = (process.env.NEOOS_BACKEND_URL || '').trim().replace(/\/+$/, '');

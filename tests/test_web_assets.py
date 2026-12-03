@@ -144,7 +144,10 @@ class CloudConsoleTests(unittest.TestCase):
         self.assertNotIn("neoos2026!", self.html)
 
     def test_no_remote_script_tags(self):
-        unexpected = [src for src in remote_script_sources(self.html) if src != VERCEL_ANALYTICS_SRC]
+        # Only Vercel Analytics and the first-party Supabase auth module
+        # (/auth.js, shared with the portal and /ai pages) may be loaded.
+        allowed = {VERCEL_ANALYTICS_SRC, "/auth.js"}
+        unexpected = [src for src in remote_script_sources(self.html) if src not in allowed]
         self.assertEqual(unexpected, [], "unexpected remote script tags: %s" % unexpected)
 
 

@@ -33,6 +33,15 @@ header.top{display:flex;justify-content:space-between;align-items:center;gap:14p
 .pill-dot{width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 9px currentColor}
 .adminbtn{border:1px solid #6e501b;background:#22190a;color:#ffd98a;border-radius:999px;padding:7px 13px;font-size:.8rem;font-weight:700;min-height:36px}
 .adminbtn.unlocked{border-color:#1f5042;background:#07211a;color:var(--green)}
+.authbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.authbar[hidden]{display:none}
+.authbtn{font:inherit;font-size:.8rem;font-weight:700;color:var(--text);border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px;cursor:pointer;transition:.15s;min-height:36px}
+.authbtn:hover{border-color:var(--blue)}
+.authbtn[hidden]{display:none}
+.authuser{font-size:.8rem;color:var(--muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.authuser[hidden]{display:none}
+.authban{font-size:.76rem;font-weight:700;color:#fca5a5;border:1px solid #7f1d1d;background:#2a0d0dcc;padding:6px 10px;border-radius:999px}
+.authban[hidden]{display:none}
 
 .appnav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px}
 .appnav a{text-decoration:none;font-size:.8rem;color:var(--muted);padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:#0a101c;white-space:nowrap}
@@ -170,6 +179,12 @@ input:disabled,select:disabled{opacity:.55}
     <div class="head-pills">
       <span class="pill" id="servicePill"><span class="pill-dot"></span> 서비스 온라인</span>
       <span class="pill" id="slotPill" style="color:#bcdcff;border-color:#1c5a91;background:#0d1e31">사용 중 0 / 4 슬롯</span>
+      <div class="authbar" data-neo-auth hidden>
+        <span class="authuser" data-neo-auth-user hidden></span>
+        <span class="authban" data-neo-auth-banned hidden>이용이 정지된 계정이에요</span>
+        <button type="button" class="authbtn" data-neo-auth-login>GitHub로 로그인</button>
+        <button type="button" class="authbtn" data-neo-auth-logout hidden>로그아웃</button>
+      </div>
     </div>
   </header>
 
@@ -182,6 +197,12 @@ input:disabled,select:disabled{opacity:.55}
   </nav>
 
   <div class="banner local" id="engineBanner" hidden><b>🟡 로컬 엔진 모드</b><span id="engineText"></span></div>
+
+  <!-- 로그인 안내 (미로그인 시 인스턴스 영역 대신 표시) -->
+  <section class="card" id="authGate" hidden aria-labelledby="authGateTitle">
+    <h2 id="authGateTitle">🔐 로그인이 필요해요</h2>
+    <p class="muted" style="margin:0">인스턴스 콘솔은 로그인한 사용자만 쓸 수 있어. 위쪽 버튼에서 GitHub 계정이나 이메일로 로그인하면 인스턴스 목록·배포·터미널을 쓸 수 있어.</p>
+  </section>
 
   <!-- 요약 -->
   <section class="stats" aria-label="클라우드 요약">
@@ -209,7 +230,7 @@ input:disabled,select:disabled{opacity:.55}
   </section>
 
   <!-- 인스턴스 -->
-  <section class="card" aria-labelledby="instTitle">
+  <section class="card" id="instancesCard" aria-labelledby="instTitle">
     <div class="card-head">
       <h2 id="instTitle">🖥️ 실행 중인 인스턴스</h2>
       <div style="display:flex;gap:7px">
@@ -221,7 +242,7 @@ input:disabled,select:disabled{opacity:.55}
   </section>
 
   <!-- 배포 -->
-  <section class="card" aria-labelledby="deployTitle">
+  <section class="card" id="deployCard" aria-labelledby="deployTitle">
     <div class="card-head">
       <h2 id="deployTitle">🚀 새 Podroid 게스트 배포</h2>
       <span class="state" style="background:#13273e;color:var(--blue);border-color:#204b78">크레딧 보호 모드</span>
@@ -413,6 +434,7 @@ input:disabled,select:disabled{opacity:.55}
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="/auth.js"></script>
 <script>
 (function(){
 'use strict';
@@ -434,6 +456,7 @@ let adminUnlocked=false;
 let slotCapacity={used:0,max:MAX_INSTANCES};
 let termTarget=null;
 const engine={mode:'local',checked:false};
+let authState='unknown'; // 'in' | 'out' | 'unknown'(세션 확인 전) — auth.js가 알려준다
 
 /* ---------------- utilities ---------------- */
 function esc(value){
@@ -543,6 +566,31 @@ function renderEngine(){
     : '백엔드가 연결되지 않아 기기 안의 로컬 엔진으로 동작 중이야. 배포·시작·중지·재부팅·삭제·웹 터미널이 모두 작동하고 상태는 이 기기에 저장돼.';
   $('credits-value').textContent=api?'연동됨':'무료 (로컬)';
   $('credits-sub').textContent=api?'Podroid 노드 · 별도 클라우드 요금 없음':'기기에서 시뮬레이션 · 실제 요금 없음';
+}
+
+/* ---------------- login gate ----------------
+   게이트웨이(/api/instances)가 전 요청에 로그인을 요구하므로, 미로그인
+   상태에서는 인스턴스·배포 영역을 숨기고 로그인 안내만 보여준다. */
+function renderAuthGate(){
+  const loggedIn=authState==='in';
+  const gate=$('authGate');
+  if(gate)gate.hidden=loggedIn;
+  const instCard=$('instancesCard');
+  if(instCard)instCard.hidden=!loggedIn;
+  const deployCard=$('deployCard');
+  if(deployCard)deployCard.hidden=!loggedIn;
+  const banner=$('engineBanner');
+  if(banner&&!loggedIn)banner.hidden=true;
+}
+function watchAuth(){
+  if(!window.NeoAuth||!NeoAuth.onAuthChange)return;
+  NeoAuth.onAuthChange(function(sess){
+    const next=(sess&&sess.user)?'in':'out';
+    const changed=authState!==next;
+    authState=next;
+    renderAuthGate();
+    if(changed&&next==='in')syncInstances(true);
+  });
 }
 
 /* ---------------- instances / TTL ---------------- */
@@ -696,6 +744,15 @@ function withToken(headers){
 async function apiFetch(path,options){
   const opts=Object.assign({},options||{});
   opts.headers=withToken(opts.headers);
+  // 기본 게이트웨이(동일 출처) 호출에는 로그인 세션 토큰을 붙인다.
+  // 게이트웨이가 Supabase 토큰으로 호출자를 검증하므로 이게 없으면 401이다.
+  // 커스텀 엔드포인트(개발자 설정)에는 세션 토큰을 보내지 않는다.
+  if(!endpointBase()&&window.NeoAuth&&NeoAuth.getAccessToken){
+    try{
+      const sessionToken=await NeoAuth.getAccessToken();
+      if(sessionToken)opts.headers.Authorization='Bearer '+sessionToken;
+    }catch(e){}
+  }
   const controller=new AbortController();
   const timer=setTimeout(function(){controller.abort();},7000);
   opts.signal=controller.signal;
@@ -716,8 +773,22 @@ function backendAvailable(result){
 async function syncInstances(silent){
   if(syncInFlight)return;
   syncInFlight=true;
+  if(authState==='out'){
+    // 미로그인: 게이트웨이가 어차피 401이라 호출하지 않고 안내만 보여준다.
+    syncInFlight=false;
+    renderAuthGate();
+    return;
+  }
   if(!silent)$('refreshBtn').textContent='🔄 동기화 중...';
   const result=await apiFetch('/api/instances',{headers:{Accept:'application/json'}});
+  if(result.status===401){
+    // 세션이 없거나 만료됨 — 로그인 안내로 되돌린다.
+    authState='out';
+    renderAuthGate();
+    $('refreshBtn').textContent='🔄 새로고침';
+    syncInFlight=false;
+    return;
+  }
   if(backendAvailable(result)&&Array.isArray(result.data.instances)){
     instances=result.data.instances;
     if(result.data.capacity&&typeof result.data.capacity.max==='number')slotCapacity.max=result.data.capacity.max;
@@ -1142,6 +1213,8 @@ try{$('api-token').value=sessionStorage.getItem(KEYS.token)||'';}catch(e){}
 renderAdmin();
 renderInstances();
 renderEngine();
+watchAuth();
+renderAuthGate();
 syncInstances(true);
 setInterval(function(){syncInstances(true);},12000);
 setInterval(function(){renderInstances();},30000);
