@@ -1,4 +1,29 @@
-"""NeoOS AI chat backend. Serves the locally created Ollama models over HTTP."""
+"""NeoOS AI chat backend. A thin proxy in front of any OpenAI-compatible API.
+
+The browser only ever sees this server: the upstream address and key stay in
+the deployment environment. One code path covers every provider that speaks
+``POST {AI_BASE_URL}/chat/completions``:
+
+  * OpenRouter   AI_BASE_URL=https://openrouter.ai/api/v1
+  * Groq         AI_BASE_URL=https://api.groq.com/openai/v1
+  * Gemini       AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+  * Ollama       AI_BASE_URL=http://127.0.0.1:11434/v1   (no key needed)
+
+Environment:
+  AI_BASE_URL   upstream base URL, without a trailing ``/chat/completions``
+                (default: the local Ollama OpenAI-compatible endpoint)
+  AI_API_KEY    bearer key for the upstream (empty for a local Ollama)
+  AI_MODEL      upstream model name (default ``neo-2``)
+  AI_MODELS     optional JSON object mapping a page model id to an upstream
+                model, e.g. '{"neo-2.0":"gemini-2.5-pro","neo-1":"..."}'
+  AI_FALLBACKS  optional JSON list of {"base_url","model","api_key"} tried in
+                order when the upstream is rate-limited or down
+  AI_TIMEOUT    upstream timeout in seconds (default 50)
+  AI_MAX_TOKENS / AI_TEMPERATURE  optional sampling settings
+  AI_REASONING_EFFORT  optional "low"|"medium"|"high" (Gemini 3/4, gpt-oss)
+  NEO_RATE_LIMIT / NEO_RATE_WINDOW  per-IP cap (default 40 requests / 600 s)
+  NEO_HOST / NEO_PORT  listen address (NEO_PORT, then PORT, then 8091)
+"""
 
 import collections
 import json
@@ -10,20 +35,129 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-MODELS = {
-    "neo-1-plus": "neo-1-plus:latest",
-    "neo-1": "neo-1:latest",
-}
-DEFAULT_MODEL = "neo-1-plus"
-OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434/api/chat")
-TIMEOUT = int(os.environ.get("NEO_TIMEOUT", "50"))
+# Model ids offered by the /ai page. Order is what /health reports.
+PICKER_MODELS = ("neo-2.0", "neo-1-plus", "neo-1")
+DEFAULT_MODEL = "neo-2.0"
+
+# A local Ollama exposes the OpenAI-compatible API here, so the same client
+# works with or without an external provider.
+DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1"
+DEFAULT_UPSTREAM_MODEL = "neo-2"
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "0.0.0.0", "host.docker.internal"}
+
 MAX_MESSAGES = 12
-RATE_LIMIT = int(os.environ.get("NEO_RATE_LIMIT", "40"))
-RATE_WINDOW = int(os.environ.get("NEO_RATE_WINDOW", "600"))
+
+
+def _env(name, default=""):
+    return (os.environ.get(name) or default).strip()
+
+
+def _int(name, default):
+    try:
+        return int(_env(name) or default)
+    except ValueError:
+        return default
+
+
+def _float(name):
+    try:
+        return float(_env(name)) if _env(name) else None
+    except ValueError:
+        return None
+
+
+AI_BASE_URL = _env("AI_BASE_URL") or DEFAULT_BASE_URL
+UPSTREAM_API_KEY = _env("AI_API_KEY")
+UPSTREAM_MODEL = _env("AI_MODEL") or DEFAULT_UPSTREAM_MODEL
+TIMEOUT = _int("AI_TIMEOUT", 50)
+MAX_TOKENS = _int("AI_MAX_TOKENS", 0) or None
+TEMPERATURE = _float("AI_TEMPERATURE")
+REASONING_EFFORT = _env("AI_REASONING_EFFORT")
+RATE_LIMIT = _int("NEO_RATE_LIMIT", 40)
+RATE_WINDOW = _int("NEO_RATE_WINDOW", 600)
+
+
+def _clean_base_url(raw, default=DEFAULT_BASE_URL):
+    """A base URL without its trailing slash, or ``default`` when unusable."""
+    value = (raw or "").strip()
+    if not value.startswith(("http://", "https://")):
+        return default
+    return value.rstrip("/")
+
+
+def _is_local(base_url):
+    try:
+        host = (urlparse(base_url).hostname or "").lower()
+    except ValueError:
+        return False
+    return host in LOCAL_HOSTS
+
+
+def _load_models(raw, upstream_model):
+    """Page model id -> upstream model. Every id is servable by default."""
+    models = {model_id: upstream_model for model_id in PICKER_MODELS}
+    if not raw:
+        return models
+    try:
+        overrides = json.loads(raw)
+    except ValueError:
+        return models
+    if not isinstance(overrides, dict):
+        return models
+    for key, value in overrides.items():
+        if isinstance(key, str) and isinstance(value, str) and value.strip():
+            models[key.strip()] = value.strip()
+    return models
+
+
+def _load_fallbacks(raw, models, default_id):
+    """Upstreams tried after the primary one is rate-limited or unreachable."""
+    fallbacks = []
+    if not raw:
+        return fallbacks
+    try:
+        items = json.loads(raw)
+    except ValueError:
+        return fallbacks
+    if not isinstance(items, list):
+        return fallbacks
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        raw_base = str(item.get("base_url") or "").strip()
+        if not raw_base.startswith(("http://", "https://")):
+            continue
+        base_url = _clean_base_url(raw_base, "")
+        model = str(item.get("model") or "").strip() or models.get(default_id, "")
+        if not base_url or not model:
+            continue
+        fallbacks.append(
+            {
+                "base_url": base_url,
+                "model": model,
+                "api_key": str(item.get("api_key") or "").strip(),
+            }
+        )
+    return fallbacks
+
+
+AI_BASE_URL = _clean_base_url(AI_BASE_URL)
+MODELS = _load_models(_env("AI_MODELS"), UPSTREAM_MODEL)
+FALLBACKS = _load_fallbacks(_env("AI_FALLBACKS"), MODELS, DEFAULT_MODEL)
+CONFIGURED = bool(UPSTREAM_API_KEY) or _is_local(AI_BASE_URL)
 
 _busy = threading.Lock()
 _rate_lock = threading.Lock()
 _rate_hits = collections.defaultdict(collections.deque)
+
+
+class UpstreamError(Exception):
+    """An upstream answered with something the page cannot use."""
+
+    def __init__(self, code, status=None):
+        super().__init__(code)
+        self.code = code
+        self.status = status
 
 
 def rate_limited(ip):
@@ -58,30 +192,133 @@ def valid_messages(raw):
     return result
 
 
-def generate(model, messages):
-    payload = json.dumps({
-        "model": MODELS[model],
-        "messages": messages,
-        "stream": False,
-    }).encode("utf-8")
-    request = Request(OLLAMA_URL, data=payload, headers={"Content-Type": "application/json"})
+def providers(model_id):
+    """Primary upstream first, then the configured fallbacks."""
+    primary = {
+        "base_url": AI_BASE_URL,
+        "model": MODELS.get(model_id, UPSTREAM_MODEL),
+        "api_key": UPSTREAM_API_KEY,
+    }
+    return [primary] + [dict(item) for item in FALLBACKS]
+
+
+def _payload(model, messages):
+    body = {"model": model, "messages": messages, "stream": False}
+    if TEMPERATURE is not None:
+        body["temperature"] = TEMPERATURE
+    if MAX_TOKENS:
+        body["max_tokens"] = MAX_TOKENS
+    if REASONING_EFFORT:
+        body["reasoning_effort"] = REASONING_EFFORT
+    return body
+
+
+def reply_text(body):
+    """choices[0].message.content -> plain text, reasoning tags removed."""
+    choices = body.get("choices") if isinstance(body, dict) else None
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return ""
+    message = choices[0].get("message") or {}
+    text = message.get("content") if isinstance(message, dict) else ""
+    if isinstance(text, list):
+        text = "".join(
+            part.get("text", "") for part in text if isinstance(part, dict)
+        )
+    if not isinstance(text, str):
+        return ""
+    # Reasoning models that inline their chain of thought end it with a tag.
+    if "</think" in text:
+        text = text.rsplit("</think", 1)[1]
+        text = text.split(">", 1)[1] if ">" in text else text
+    return text.strip()
+
+
+def ask(provider, messages):
+    """One upstream call with the given provider entry."""
+    request = Request(
+        provider["base_url"] + "/chat/completions",
+        data=json.dumps(_payload(provider["model"], messages)).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            **(
+                {"Authorization": "Bearer " + provider["api_key"]}
+                if provider["api_key"]
+                else {}
+            ),
+        },
+    )
     with urlopen(request, timeout=TIMEOUT) as response:
         body = json.loads(response.read().decode("utf-8"))
-    text = (body.get("message") or {}).get("content", "").strip()
-    if "</think>" in text:
-        text = text.split("</think>", 1)[1].strip()
-    return text
+    return reply_text(body)
+
+
+def generate(model_id, messages):
+    """Ask every configured upstream in order and return the first real answer.
+
+    Raises UpstreamError when no upstream produced usable text; KeyError for an
+    unknown page model id, like the old Ollama-only version did.
+    """
+    if model_id not in MODELS:
+        raise KeyError(model_id)
+    if not CONFIGURED:
+        raise UpstreamError("ai_not_configured")
+
+    last = UpstreamError("backend_error")
+    for provider in providers(model_id):
+        try:
+            text = ask(provider, messages)
+        except HTTPError as exc:
+            last = UpstreamError(_http_code(exc.code), exc.code)
+            if exc.code in (429, 500, 502, 503, 504):
+                continue
+            raise last
+        except (URLError, TimeoutError, OSError):
+            last = UpstreamError("backend_unreachable")
+            continue
+        except (ValueError, KeyError, TypeError):
+            last = UpstreamError("bad_upstream_response")
+            continue
+        if text:
+            return text
+        last = UpstreamError("empty_reply")
+    raise last
+
+
+def _http_code(status):
+    if status == 429:
+        return "upstream_rate_limited"
+    if status in (401, 403):
+        return "upstream_auth_error"
+    if status == 404:
+        return "model_unavailable"
+    return "backend_error"
+
+
+def response_for(error):
+    """UpstreamError -> (HTTP status, JSON body) for the browser."""
+    if error.code == "ai_not_configured":
+        return 503, {"error": "ai_not_configured"}
+    if error.code == "model_unavailable":
+        return 503, {"error": "model_unavailable"}
+    if error.code == "upstream_rate_limited":
+        return 429, {"error": "rate_limited"}
+    if error.code == "upstream_auth_error":
+        return 502, {"error": "upstream_auth_error"}
+    if error.code == "backend_unreachable":
+        return 502, {"error": "backend_unreachable"}
+    return 502, {"error": error.code}
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "NeoAI/2.0"
+    server_version = "NeoAI/3.0"
 
     def log_message(self, fmt, *args):
         pass
 
     def _cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Cache-Control", "no-store")
 
@@ -102,7 +339,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/health":
-            self._json(200, {"ok": True, "models": list(MODELS), "model": DEFAULT_MODEL})
+            self._json(
+                200,
+                {
+                    "ok": CONFIGURED,
+                    "models": list(MODELS),
+                    "model": DEFAULT_MODEL,
+                    "upstream": urlparse(AI_BASE_URL).netloc or AI_BASE_URL,
+                    "upstream_model": MODELS.get(DEFAULT_MODEL, UPSTREAM_MODEL),
+                    "fallbacks": len(FALLBACKS),
+                },
+            )
         elif path == "/":
             self._json(200, {"ok": True, "name": "NeoOS AI"})
         else:
@@ -138,21 +385,39 @@ class Handler(BaseHTTPRequestHandler):
         started = time.monotonic()
         try:
             reply = generate(model, messages)
-            self._json(200, {"reply": reply, "model": model, "elapsed": round(time.monotonic() - started, 2)})
-        except HTTPError as exc:
-            code = 503 if exc.code == 404 else 502
-            self._json(code, {"error": "model_unavailable" if code == 503 else "backend_error"})
-        except (URLError, TimeoutError, OSError, ValueError, KeyError):
-            self._json(502, {"error": "backend_unreachable"})
+            self._json(
+                200,
+                {
+                    "reply": reply,
+                    "model": model,
+                    "upstream_model": MODELS.get(model, UPSTREAM_MODEL),
+                    "elapsed": round(time.monotonic() - started, 2),
+                },
+            )
+        except UpstreamError as exc:
+            status, body = response_for(exc)
+            self._json(status, body)
+        except KeyError:
+            self._json(400, {"error": "unknown_model"})
         finally:
             _busy.release()
 
 
 def main():
-    host = os.environ.get("NEO_HOST", "0.0.0.0")
-    port = int(os.environ.get("NEO_PORT", "8091"))
+    host = _env("NEO_HOST") or _env("HOST") or "0.0.0.0"
+    port = int(_env("NEO_PORT") or _env("PORT") or "8091")
     server = ThreadingHTTPServer((host, port), Handler)
-    print("Neo AI backend on %s:%d (models: %s)" % (host, port, ", ".join(MODELS)), flush=True)
+    print(
+        "Neo AI backend on %s:%d (upstream: %s, models: %s%s)"
+        % (
+            host,
+            port,
+            AI_BASE_URL,
+            ", ".join("%s->%s" % (key, value) for key, value in MODELS.items()),
+            "" if CONFIGURED else " · AI_API_KEY missing",
+        ),
+        flush=True,
+    )
     server.serve_forever()
 
 

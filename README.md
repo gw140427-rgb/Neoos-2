@@ -59,9 +59,25 @@ One portal, four apps (`docs/index.html`):
 
 `/vps` and `docs/vps/index.html` redirect to `/cloud`; the Podroid dashboard is NeoOS Cloud. Routing lives in `vercel.json` (root and `docs/`).
 
-The AI chat backend is [neo_ai_server.py](neo_ai_server.py): `GET /health` lists the models and `POST /chat` forwards a whitelisted model plus up to 12 messages to Ollama. It needs no client-side API key (a static page cannot keep one secret); abuse is capped by a per-IP rate limit and a single-generation lock. Model definitions live in `models/*/Modelfile` (Neo-2 = 1.5B, Neo-2 Plus = 3B, Neo-2 Mini = 0.5B base). On this sandbox run `./start_ai.sh` after a restart: it starts Ollama from `/data/ollama`, loads models from `/data/ollama-models`, starts the backend on port 8091, and republishes the port. The Vercel functions in `docs/api/` proxy to the same backend URL as the page's direct fallback. The Neo models are prompt/parameter variants of open base models, not weights trained from scratch.
+The AI chat backend is [neo_ai_server.py](neo_ai_server.py): `GET /health` reports the upstream and `POST /chat` forwards a mapped model plus up to 12 messages to any **OpenAI-compatible** API. The upstream and its key live only in the server environment (`AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, optional `AI_MODELS` / `AI_FALLBACKS`), so the same code serves OpenRouter, Groq, Google AI Studio and a local Ollama (`http://127.0.0.1:11434/v1`) without a client-side key; abuse is capped by a per-IP rate limit and a single-generation lock. `models/*/Modelfile` still defines the local Ollama variants (Neo-2 = 1.5B, Neo-2 Plus = 3B, Neo-2 Mini = 0.5B base) for `./start_ai.sh`, and the port is `NEO_PORT`, then `PORT`, then 8091. The Vercel functions in `docs/api/` proxy to `AI_BACKEND_URL` (falling back to the InstaBox address). Model ids are provider-specific: check the provider's console and `/health`.
 
 > The admin panel and API settings are stored in the browser. In local-engine mode nothing is deployed to a node: guests are simulated in the browser. Real actions only happen in API mode, where protection comes from the Podroid API token, the 4-guest quota and the 30-minute TTL.
+
+## Docker
+
+`Dockerfile` 하나로 네 백엔드를 같은 이미지에서 띄운다. 무엇을 띄울지는 `NEOOS_SERVICE`
+(`podroid`·`status`·`mcp`·`ai`)로 고르고, 포트는 `PORT` 하나로 정해진다(Hugging Face Space 는
+`SPACE_ID` 가 있으면 7860, 그 밖은 8000).
+
+```sh
+docker build -t neoos-2 .
+docker run -p 8000:8000 -e NEOOS_API_TOKEN=... neoos-2          # panel
+docker run -p 8091:8091 -e NEOOS_SERVICE=ai -e AI_BASE_URL=... neoos-2   # /ai backend
+```
+
+도커가 있는 서버(VPS·Podroid)의 compose 예시는 `docker-compose.yml` 과 `docs/deploy/docker.md`, Space 설정은
+`docs/deploy/hf-space-readme.md` 에 있다. 패널은 호스트 도커 소켓이 필요해서 도커가 없는
+PaaS(Hugging Face·Render)에서는 `ai`·`mcp` 만 쓸 수 있다.
 
 ## Safety and persistence
 

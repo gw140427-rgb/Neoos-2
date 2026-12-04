@@ -214,7 +214,10 @@ class AiChatTests(unittest.TestCase):
         expected = "https://8091-agrbqrrn23duv6hcwf4exhnyre.instabox.tech"
         self.assertIn('var DIRECT = "%s"' % expected, self.html)
         for path in ("api/chat.js", "api/health.js"):
-            self.assertIn("const BACKEND = '%s'" % expected, read(path))
+            proxy = read(path)
+            # The proxy URL is configurable; the InstaBox address is just the default.
+            self.assertIn("process.env.AI_BACKEND_URL", proxy)
+            self.assertIn(expected, proxy)
 
     def test_no_hardcoded_client_key(self):
         self.assertNotIn("var KEY =", self.html)
