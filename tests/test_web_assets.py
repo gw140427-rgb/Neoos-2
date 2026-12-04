@@ -205,19 +205,22 @@ class AiChatTests(unittest.TestCase):
     def test_selected_model_is_persisted_and_validated(self):
         self.assertIn("localStorage.getItem('neo-chat-model')", self.html)
         self.assertIn("if (!MODELS[selectedModel]) selectedModel = DEFAULT_MODEL;", self.html)
-        self.assertIn("body: JSON.stringify({model: selectedModel, messages: chatHistory.slice(-12)})", self.html)
+        self.assertIn("body: JSON.stringify({mode: 'chat', model: selectedModel, messages: chatHistory.slice(-12)})", self.html)
 
     def test_4o_era_knowledge_note(self):
         self.assertIn("4o 시절(2024년 중반)까지의 지식", self.html)
 
     def test_backend_endpoints_match_the_vercel_proxies(self):
-        expected = "https://8091-agrbqrrn23duv6hcwf4exhnyre.instabox.tech"
-        self.assertIn('var DIRECT = "%s"' % expected, self.html)
-        for path in ("api/chat.js", "api/health.js"):
+        # The page talks only to its own origin now; the dead tunnel host is gone
+        # (it answered 404, and every fallback to it wasted a request).
+        self.assertIn("var API = {health: '/api/health', chat: '/api/chat'};", self.html)
+        self.assertNotIn("instabox", self.html.lower())
+        # 프록시는 환경변수만 보고 주소를 정한다 (소스에 박힌 호스트 없음).
+        for path in ("api/chat.js", "api/health.js", "api/_lib/ai.js"):
             proxy = read(path)
-            # The proxy URL is configurable; the InstaBox address is just the default.
-            self.assertIn("process.env.AI_BACKEND_URL", proxy)
-            self.assertIn(expected, proxy)
+            self.assertIn("AI_BACKEND_URL", proxy)
+            self.assertNotIn("instabox", proxy.lower())
+        self.assertIn("process.env[name]", read("api/_lib/http.js"))
 
     def test_no_hardcoded_client_key(self):
         self.assertNotIn("var KEY =", self.html)
@@ -231,8 +234,10 @@ class AiChatTests(unittest.TestCase):
     def test_ime_enter_is_not_submitted(self):
         self.assertIn("if (e.key === 'Enter' || e.keyCode === 13) e.preventDefault();", self.html)
 
-    def test_health_and_chat_fall_back_on_bad_gateway(self):
-        self.assertEqual(self.html.count("r.status === 502 || r.status === 504"), 2)
+    def test_no_dead_gateway_fallback(self):
+        # One request per send: no silent retry to a second hardcoded endpoint.
+        self.assertNotIn("ENDPOINTS", self.html)
+        self.assertEqual(self.html.count("r.status === 502 || r.status === 504"), 0)
 
 
 class RouteRedirectTests(unittest.TestCase):
@@ -335,6 +340,9 @@ class JavaScriptSyntaxTests(unittest.TestCase):
 
     def test_ai_script(self):
         self.check("ai/index.html")
+
+    def test_ask_script(self):
+        self.check("ask/index.html")
 
 
 if __name__ == "__main__":

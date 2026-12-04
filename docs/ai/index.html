@@ -133,16 +133,13 @@ button.send:disabled{opacity:.45;cursor:wait}
     <button type="submit" class="send" id="send">보내기</button>
   </form>
 
-  <p class="note">Neo-1 시리즈는 4o 시절(2024년 중반)까지의 지식으로 동작해서 그 이후 일은 모를 수 있어요. 작은 모델이라 틀린 답이나 반복이 있을 수 있어요. 날씨·뉴스 같은 최신 정보는 검색해서 답합니다. 대화 내용은 이 기기에만 저장돼요. 서버(VPS)가 꺼져 있으면 답할 수 없어요.</p>
+  <p class="note">Neo-1 시리즈는 4o 시절(2024년 중반)까지의 지식으로 동작해서 그 이후 일은 모를 수 있어요. 작은 모델이라 틀린 답이나 반복이 있을 수 있어요. 날씨·뉴스 같은 최신 정보는 검색해서 답합니다. 대화 내용은 이 기기에만 저장돼요. 서버에 AI 키(<code>OPENROUTER_API_KEY</code> · <code>GROQ_API_KEY</code> · <code>GEMINI_API_KEY</code> 중 하나)가 설정되지 않았으면 답할 수 없어요.</p>
 </div>
 
 <script>
-var DIRECT = "https://8091-agrbqrrn23duv6hcwf4exhnyre.instabox.tech";
-var SAME_ORIGIN = (location.hostname === 'neoos-2.vercel.app') || /\.vercel\.app$/.test(location.hostname);
-var ENDPOINTS = SAME_ORIGIN
-  ? [{health: '/api/health', chat: '/api/chat'}, {health: DIRECT + '/health', chat: DIRECT + '/chat'}]
-  : [{health: DIRECT + '/health', chat: DIRECT + '/chat'}];
-var ep = ENDPOINTS[0];
+/* 서버 주소는 사이트 자신의 /api 하나뿐이다. 예전에는 외부 터널 주소를 박아 두고 그쪽으로
+ * 넘어가는 fallback 이 있었는데, 그 주소가 이미 죽어서(404) 지웠다 (2026-12). */
+var API = {health: '/api/health', chat: '/api/chat'};
 var STORE_KEY = 'neo-chat-v1';
 var TIMEOUT_MS = 55000;
 var chat = document.getElementById('chat');
@@ -205,24 +202,21 @@ function loadChat(){
 function checkHealth(){
   var ctrl = ('AbortController' in window) ? new AbortController() : null;
   var killer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 8000) : null;
-  fetch(ep.health, {signal: ctrl ? ctrl.signal : undefined}).then(function(r){
-    if ((r.status === 502 || r.status === 504) && ENDPOINTS[1] && ep !== ENDPOINTS[1]) {
-      ep = ENDPOINTS[1];
-      setTimeout(checkHealth, 300);
-      return null;
-    }
+  fetch(API.health, {signal: ctrl ? ctrl.signal : undefined}).then(function(r){
     return r.json();
   }).then(function(j){
     if (!j) return;
     if (j.ok) {
       statusEl.className = 'status on';
-      statusText.textContent = modelName + ' 작동 중 (VPS 실시간 연결)';
+      statusText.textContent = modelName + ' 작동 중 · ' + (j.provider || 'AI') + (j.model ? ' / ' + j.model : '');
+    } else if (j.configured) {
+      statusEl.className = 'status off';
+      statusText.textContent = '모델 백엔드가 응답하지 않아요';
     } else {
       statusEl.className = 'status off';
-      statusText.textContent = '모델이 꺼져 있어요';
+      statusText.textContent = 'AI 키가 아직 설정되지 않았어요';
     }
   }).catch(function(){
-    if (ENDPOINTS[1] && ep !== ENDPOINTS[1]) { ep = ENDPOINTS[1]; setTimeout(checkHealth, 300); return; }
     statusEl.className = 'status off';
     statusText.textContent = '서버에 연결할 수 없어요 (눌러서 다시 확인)';
     setTimeout(checkHealth, 5000);
@@ -283,19 +277,14 @@ form.addEventListener('submit', function(e){
   var chatOpts = {
     method: 'POST',
     headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({model: selectedModel, messages: chatHistory.slice(-12)}),
+    body: JSON.stringify({mode: 'chat', model: selectedModel, messages: chatHistory.slice(-12)}),
     signal: ctrl ? ctrl.signal : undefined
   };
-  fetch(ep.chat, chatOpts).catch(function(err){
-    if (err && err.name === 'AbortError') throw err;
-    if (ENDPOINTS[1] && ep !== ENDPOINTS[1]) { ep = ENDPOINTS[1]; return fetch(ep.chat, chatOpts); }
-    throw err;
-  }).then(function(r){
-    if ((r.status === 502 || r.status === 504) && ENDPOINTS[1] && ep !== ENDPOINTS[1]) {
-      ep = ENDPOINTS[1];
-      return fetch(ep.chat, chatOpts);
-    }
-    return r;
+  /* 로그인했으면 토큰을 같이 보낸다 — 그래야 서버가 그 계정의 한도로 계산한다. */
+  var tokenReady = (window.NeoAuth && window.NeoAuth.getAccessToken) ? window.NeoAuth.getAccessToken() : Promise.resolve(null);
+  Promise.resolve(tokenReady).catch(function(){ return null; }).then(function(tk){
+    if (tk) chatOpts.headers.Authorization = 'Bearer ' + tk;
+    return fetch(API.chat, chatOpts);
   }).then(function(r){
     return r.json().then(function(j){ return {status: r.status, body: j}; });
   }).then(function(res){
@@ -306,21 +295,24 @@ form.addEventListener('submit', function(e){
     } else if (res.status === 429 && res.body.error === 'busy') {
       addMsg('지금 다른 질문에 답하는 중이에요. 답이 끝나면 다시 보내주세요.', 'sys');
       chatHistory.pop(); saveChat();
-    } else if (res.status === 429) {
-      addMsg('사용 한도(시간당 횟수)를 넘었어요. 잠시 뒤에 다시 해주세요.', 'sys');
+    } else if (res.status === 429 && res.body.error === 'quota_exceeded') {
+      addMsg(res.body.message || '사용 한도를 넘었어요.', 'sys');
+      chatHistory.pop(); saveChat();
+    } else if (res.status === 403 && res.body.error === 'plan_required') {
+      addMsg(res.body.message || '이 모드는 유료 플랜 기능이에요.', 'sys');
       chatHistory.pop(); saveChat();
     } else if (res.status === 503) {
-      addMsg('모델이 꺼져 있어서 답할 수 없어요.', 'sys');
+      addMsg(res.body.message || 'AI 가 아직 설정되지 않았어요 (서버 환경변수 확인).', 'sys');
       chatHistory.pop(); saveChat();
     } else {
-      addMsg('답을 가져오지 못했어요. 잠시 뒤에 다시 해주세요.', 'sys');
+      addMsg((res.body && res.body.message) || '답을 가져오지 못했어요. 잠시 뒤에 다시 해주세요.', 'sys');
       chatHistory.pop(); saveChat();
     }
   }).catch(function(err){
     if (err && err.name === 'AbortError') {
       addMsg('답이 너무 오래 걸려서 끊었어요. 서버가 바쁠 수 있으니 잠시 뒤에 다시 해주세요.', 'sys');
     } else {
-      addMsg('서버(VPS)에 연결할 수 없어요. 서버가 켜져 있는지 확인해 주세요.', 'sys');
+      addMsg('서버에 연결할 수 없어요. 잠시 뒤에 다시 확인해 주세요.', 'sys');
     }
     chatHistory.pop(); saveChat();
     checkHealth();

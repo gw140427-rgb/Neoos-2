@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07101d">
-<meta name="description" content="ask-cli — 터미널에서 한국어로 묻고 바로 실행하는, 의존성 없는 단일 파일 AI CLI 도구.">
+<meta name="description" content="ask-cli — 터미널에서 한국어로 묻고 바로 실행하는, 의존성 없는 단일 파일 AI CLI 도구. 브라우저에서 바로 쓰는 웹 베타 콘솔도 있다.">
 <title>ask-cli · 터미널 AI CLI</title>
 <link rel="canonical" href="https://neoos-2.vercel.app/ask">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="NeoOS">
 <meta property="og:title" content="ask-cli · 터미널 AI CLI">
-<meta property="og:description" content="ask-cli — 터미널에서 한국어로 묻고 바로 실행하는, 의존성 없는 단일 파일 AI CLI 도구.">
+<meta property="og:description" content="ask-cli — 터미널에서 한국어로 묻고 바로 실행하는, 의존성 없는 단일 파일 AI CLI 도구. 브라우저에서 바로 쓰는 웹 베타 콘솔도 있다.">
 <meta property="og:url" content="https://neoos-2.vercel.app/ask">
 <meta name="twitter:card" content="summary">
 <style>
@@ -20,14 +20,127 @@ main{max-width:920px;margin:auto}a{color:inherit}.top{display:flex;justify-conte
 .hero{text-align:center;margin:30px auto 28px}.eyebrow{display:inline-block;border:1px solid #1e6071;background:#0b2b38;color:#9deafa;border-radius:999px;padding:5px 12px;font-size:.74rem;font-weight:800;letter-spacing:.08em}.hero h1{font-size:clamp(2.1rem,7vw,3.5rem);line-height:1.12;letter-spacing:-.04em;margin:18px 0 12px}.hero h1 span{color:var(--cyan)}.hero p{max-width:650px;margin:auto;color:var(--muted)}
 .panel{background:linear-gradient(160deg,#10233a,#0b1727);border:1px solid var(--line);border-radius:20px;padding:22px;margin:16px 0}.panel h2{margin:0 0 8px;font-size:1.18rem}.lead{color:var(--muted);margin:0 0 16px;font-size:.9rem}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.item{background:#091525;border:1px solid #263c56;border-radius:15px;padding:16px}.item h3{margin:0 0 6px;font-size:1rem}.item p{margin:0;color:var(--muted);font-size:.86rem}.free{color:var(--green);font-weight:900;font-size:.78rem}.usage{color:var(--gold);font-weight:900;font-size:.78rem}
-ul{padding-left:20px;color:var(--muted);margin:10px 0 0}li{margin:6px 0}.notice{border-left:3px solid var(--cyan);padding:10px 14px;background:#0b2633;border-radius:0 10px 10px 0;color:#cbeef5;font-size:.88rem}.status{display:inline-block;padding:4px 9px;border-radius:999px;border:1px solid #72551d;color:var(--gold);font-size:.72rem;font-weight:800}.foot{color:#7287a4;font-size:.78rem;text-align:center;margin-top:34px}
+ul{padding-left:20px;color:var(--muted);margin:10px 0 0}li{margin:6px 0}.notice{border-left:3px solid var(--cyan);padding:10px 14px;background:#0b2633;border-radius:0 10px 10px 0;color:#cbeef5;font-size:.88rem}.status{display:inline-block;padding:4px 9px;border-radius:999px;border:1px solid #72551d;color:var(--gold);font-size:.72rem;font-weight:800}.status[data-state="on"]{border-color:#1e6050;color:var(--green)}.status[data-state="off"]{border-color:#7f1d1d;color:#fca5a5}.foot{color:#7287a4;font-size:.78rem;text-align:center;margin-top:34px}
 .btn{display:inline-block;padding:10px 18px;border:1px solid var(--line);border-radius:12px;text-decoration:none;font-weight:800;font-size:.9rem;background:#0b2b38;color:#9deafa;margin:4px 6px 4px 0}.btn.alt{background:#091525;color:var(--text)}
 pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;overflow-x:auto;font-size:.84rem;line-height:1.55;color:#cbeef5;margin:10px 0 0}
+/* ── 웹 베타 콘솔 ───────────────────────────────────────────── */
+.console-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.hud{background:#08121f;border:1px solid #263c56;border-radius:16px;padding:14px;margin:14px 0;display:flex;flex-direction:column;gap:12px}
+.hud-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.plan-badge{font-size:.78rem;font-weight:900;padding:5px 11px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.plan-badge[data-plan="paid"]{border-color:#1e6050;background:#0b2b25;color:var(--green)}
+.plan-badge[data-plan="free"]{border-color:#72551d;background:#241c09;color:var(--gold)}
+.hud-note{font-size:.76rem;color:var(--muted)}
+.bars{display:flex;flex-direction:column;gap:8px}
+.barrow{display:grid;grid-template-columns:74px 1fr 96px;align-items:center;gap:9px;font-size:.78rem;color:var(--muted)}
+.barrow[hidden]{display:none}
+.bar{height:8px;border-radius:999px;background:#132235;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#54d7ee,#69e6b1);border-radius:999px;transition:width .25s}
+.bar i[data-full="1"]{background:linear-gradient(90deg,#fbbf24,#f87171)}
+.barrow b{font-weight:700;color:var(--text);text-align:right;font-variant-numeric:tabular-nums}
+.hud-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #1b2c42;padding-top:12px}
+.hud-foot span{font-size:.8rem;color:var(--muted);margin-right:auto}
+.chip{font:inherit;font-size:.8rem;font-weight:800;color:var(--text);background:#0d1f33;border:1px solid var(--line);border-radius:999px;padding:8px 13px;cursor:pointer}
+.chip:hover{border-color:#3a5478}
+.chip[disabled]{opacity:.45;cursor:not-allowed}
+.chip.primary{background:linear-gradient(90deg,#0e4a5e,#134e3a);border-color:#1e6071;color:#cbf7ff}
+.modes{display:flex;gap:8px;margin:4px 0 10px;flex-wrap:wrap}
+.mode{font:inherit;font-size:.85rem;font-weight:800;color:var(--muted);background:#091525;border:1px solid var(--line);border-radius:999px;padding:8px 15px;cursor:pointer}
+.mode[aria-pressed="true"]{color:#04060d;background:linear-gradient(90deg,#54d7ee,#69e6b1);border-color:transparent}
+.mode em{font-style:normal;font-size:.7rem;opacity:.75;margin-left:4px}
+#askForm{display:flex;flex-direction:column;gap:9px}
+#askInput{width:100%;min-height:88px;resize:vertical;background:#050d18;border:1px solid var(--line);border-radius:14px;color:var(--text);padding:12px 14px;font:inherit;font-size:.94rem;outline:none}
+#askInput:focus{border-color:#3a5478}
+#askForm button{align-self:flex-end;font:inherit;font-size:.9rem;font-weight:900;color:#04060d;background:linear-gradient(90deg,#54d7ee,#69e6b1);border:none;border-radius:12px;padding:10px 20px;cursor:pointer}
+#askForm button[disabled]{opacity:.5;cursor:wait}
+.answer{margin-top:14px;border:1px solid #263c56;border-radius:14px;background:#050d18;padding:12px 14px}
+.answer[hidden]{display:none}
+.answer-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.74rem;color:var(--muted);margin-bottom:8px}
+.answer-head button{font:inherit;font-size:.74rem;font-weight:800;color:var(--cyan);background:transparent;border:1px solid var(--line);border-radius:999px;padding:4px 10px;cursor:pointer}
+#askReply{margin:0;border:none;padding:0;background:transparent;white-space:pre-wrap;word-break:break-word;font-size:.88rem}
+.msg-line{font-size:.82rem;color:var(--cyan);margin:8px 0 0}
+.msg-line[hidden]{display:none}
+.msg-line[data-kind="error"]{color:#fca5a5}
+.redeem{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.redeem input{flex:1;min-width:170px;background:#050d18;border:1px solid var(--line);border-radius:10px;color:var(--text);padding:9px 12px;font:inherit;font-size:.85rem}
+.redeem button{font:inherit;font-size:.8rem;font-weight:800;color:var(--text);background:#0d1f33;border:1px solid var(--line);border-radius:10px;padding:9px 13px;cursor:pointer}
+.authbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
+.authbar[hidden]{display:none}
+.authbtn{font:inherit;font-size:.8rem;font-weight:700;color:var(--text);border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px;cursor:pointer}
+.authbtn[hidden]{display:none}
 </style>
 </head>
 <body><main>
-<header class="top"><a class="brand" href="/">◈ NeoOS</a><nav class="nav"><a href="/">홈</a><a href="/cloud">Cloud</a><a href="/pricing">요금 정책</a><a href="/ask">ask-cli</a></nav></header>
-<section class="hero"><span class="eyebrow">TERMINAL AI CLI · ZERO DEPENDENCY</span><h1>터미널에서 묻고,<br><span>바로 실행한다.</span></h1><p>ask-cli는 터미널에서 한국어로 질문하면 명령어를 제안하고 설명까지 붙여 주는 AI CLI 도구입니다. 파일 하나로 끝나고, 설치도 가볍습니다.</p></section>
+<header class="top"><a class="brand" href="/">◈ NeoOS</a><nav class="nav"><a href="/">홈</a><a href="/cloud">Cloud</a><a href="/ai">AI</a><a href="/pricing">요금 정책</a><a href="/ask">ask-cli</a></nav></header>
+<section class="hero"><span class="eyebrow">TERMINAL AI CLI · ZERO DEPENDENCY</span><h1>터미널에서 묻고,<br><span>바로 실행한다.</span></h1><p>ask-cli는 터미널에서 한국어로 질문하면 명령어를 제안하고 설명까지 붙여 주는 AI CLI 도구입니다. 파일 하나로 끝나고, 설치도 가볍습니다. 설치 없이 브라우저에서 먼저 써 보려면 아래 웹 베타 콘솔을 쓰면 됩니다.</p></section>
+
+<section class="panel" id="ask-console" data-ask-console>
+  <div class="console-head">
+    <h2 style="margin:0">⌨ ask-cli 웹 베타 콘솔</h2>
+    <span class="status" id="askStatus" data-state="wait">AI 연결 확인 중…</span>
+  </div>
+  <p class="lead">브라우저에서 바로 물어보세요. <b>Ask</b>는 명령어와 옵션 설명을, <b>Code</b>(유료)는 코드 수정과 에러 해석까지 해 줍니다.</p>
+
+  <div class="authbar" data-neo-auth hidden>
+    <span data-neo-auth-user hidden></span>
+    <button type="button" class="authbtn" data-neo-auth-login>GitHub로 로그인</button>
+    <button type="button" class="authbtn" data-neo-auth-logout hidden>로그아웃</button>
+  </div>
+
+  <div class="hud" data-ask-hud>
+    <div class="hud-top">
+      <span class="plan-badge" id="hudPlan" data-plan="free">무료 플랜</span>
+      <span class="hud-note" id="hudNote">로그인하면 실제 한도로 계산해요</span>
+    </div>
+    <div class="bars">
+      <div class="barrow" id="row5h" hidden><span>5시간</span><div class="bar"><i id="bar5h"></i></div><b id="txt5h">–</b></div>
+      <div class="barrow" id="rowDaily" hidden><span>일(24시간)</span><div class="bar"><i id="barDaily"></i></div><b id="txtDaily">–</b></div>
+      <div class="barrow" id="rowWeekly"><span>주(7일)</span><div class="bar"><i id="barWeekly"></i></div><b id="txtWeekly">–</b></div>
+    </div>
+    <div class="hud-foot">
+      <span id="hudTickets">초기화권 0장</span>
+      <button type="button" class="chip" id="useTicket" disabled>초기화권 쓰기</button>
+      <button type="button" class="chip primary" id="upgradeBtn">유료로 업그레이드</button>
+    </div>
+    <form class="redeem" id="redeemForm">
+      <input type="text" id="redeemCode" placeholder="리딤 코드 (예: NEOOS-BETA-2026)" autocomplete="off" maxlength="64">
+      <button type="submit" id="redeemBtn">코드 등록</button>
+    </form>
+    <p class="msg-line" id="billingMsg" hidden></p>
+  </div>
+
+  <div class="modes">
+    <button type="button" class="mode" data-ask-mode="ask" aria-pressed="true">Ask<em>무료</em></button>
+    <button type="button" class="mode" data-ask-mode="code" aria-pressed="false">Code<em>유료</em></button>
+  </div>
+
+  <form id="askForm">
+    <textarea id="askInput" rows="3" maxlength="4000" placeholder="예: 도커에서 안 쓰는 이미지랑 볼륨 한 번에 정리하는 명령 알려줘"></textarea>
+    <button type="submit" id="askSend">보내기</button>
+  </form>
+
+  <div class="answer" id="askAnswer" hidden>
+    <div class="answer-head"><span id="askMeta"></span><button type="button" id="askCopy">복사</button></div>
+    <pre id="askReply"></pre>
+  </div>
+
+  <p class="notice">무료: 기본 기능(Ask)만 · 주간 40회. 유료: 업그레이드 즉시 열림 · 먼저 풀리는 신기능 · 초기화권 · 유료 기능 · 코딩 무제한(5시간 60 · 일 200 · 주 600회 안에서). 카드 결제는 <code>PAYMENT_CHECKOUT_URL</code>을 연결해야 켜지고, 지금은 리딤 코드로 실제 업그레이드할 수 있습니다.</p>
+</section>
+
+<section class="panel" id="tiers">
+  <h2>플랜과 한도</h2>
+  <p class="lead">숫자는 서버(<code>api/chat.js</code> · Supabase SQL)가 실제로 강제합니다. 화면에 보이는 미리보기와 같은 값입니다.</p>
+  <div class="grid">
+    <article class="item"><span class="free">FREE</span><h3>무료</h3><p>기본 기능(Ask)만 쓸 수 있고 주간 한도가 있어요. 로그인하지 않아도 이 기기에서 미리보기로 써 볼 수 있습니다.</p></article>
+    <article class="item"><span class="usage">PAID</span><h3>유료</h3><p>업그레이드하면 즉시 열립니다. 먼저 풀리는 신기능, 초기화권, 유료 기능, 코딩 무제한 — 대신 5시간·일·주 한도 안에서 씁니다.</p></article>
+  </div>
+  <ul>
+    <li>한도 창은 "처음 쓴 시각 + 길이"로 돌아가는 방식이라, 쓰기 시작한 때부터 5시간·24시간·7일이 지나면 저절로 채워집니다.</li>
+    <li>초기화권은 한도를 즉시 비웁니다. 유료 플랜에서 함께 들어옵니다.</li>
+    <li>AI 호출이 실패하면 차감한 횟수는 서버가 돌려줍니다.</li>
+  </ul>
+</section>
+
 <section class="panel"><h2>ask-cli란?</h2><p class="lead">파이썬 파일 하나(ask.py)로 된 터미널 AI 도구입니다.</p><div class="grid">
 <article class="item"><span class="free">단일 파일</span><h3>파일 하나면 끝</h3><p>전체가 파이썬 파일 하나입니다. 프로젝트 폴더도, 빌드 과정도 없습니다.</p></article>
 <article class="item"><span class="free">의존성 0</span><h3>표준 라이브러리만 사용</h3><p>외부 패키지를 전혀 쓰지 않습니다. 파이썬 표준 라이브러리(stdlib)만으로 동작합니다.</p></article>
@@ -47,7 +160,359 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
 <a class="btn alt" href="https://github.com/gw140427-rgb/ask-cli/releases" target="_blank" rel="noopener">릴리스 페이지</a>
 </section>
 <p class="foot">© 2026 NeoOS · ask-cli — The Zero-Dependency Terminal AI Copilot</p>
-</main><script>
+</main>
+<script src="/auth.js"></script>
+<script>
+/* ask-cli 웹 베타 콘솔
+ * - 서버(/api/chat · /api/billing)가 진짜 플랜·한도를 들고 있다. 로그인해서 쓰면 서버가 계산한다.
+ * - 로그인 전에는 이 기기에서만 세는 미리보기로 보여 준다 (서버 강제 아님, enforced:false).
+ * - 결제는 PAYMENT_CHECKOUT_URL 이 서버에 있어야 열린다. 없으면 503 을 그대로 보여 주고,
+ *   리딤 코드로 진짜 업그레이드하는 길을 안내한다.
+ */
+(function () {
+  'use strict';
+
+  var FREE_WEEKLY = 40;
+  var PREVIEW_KEY = 'neo-ask-preview-v1';
+  var state = { plan: 'free', enforced: false, usage: null, limits: null, tickets: 0, mode: 'ask', token: null, busy: false };
+  var els = {
+    status: document.getElementById('askStatus'),
+    plan: document.getElementById('hudPlan'),
+    note: document.getElementById('hudNote'),
+    tickets: document.getElementById('hudTickets'),
+    useTicket: document.getElementById('useTicket'),
+    upgrade: document.getElementById('upgradeBtn'),
+    redeemForm: document.getElementById('redeemForm'),
+    redeemCode: document.getElementById('redeemCode'),
+    redeemBtn: document.getElementById('redeemBtn'),
+    msg: document.getElementById('billingMsg'),
+    form: document.getElementById('askForm'),
+    input: document.getElementById('askInput'),
+    send: document.getElementById('askSend'),
+    answer: document.getElementById('askAnswer'),
+    meta: document.getElementById('askMeta'),
+    reply: document.getElementById('askReply'),
+    copy: document.getElementById('askCopy')
+  };
+
+  function say(text, kind) {
+    els.msg.textContent = text;
+    els.msg.hidden = !text;
+    els.msg.setAttribute('data-kind', kind || 'info');
+  }
+
+  function token() {
+    return state.token || null;
+  }
+
+  function previewState() {
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(PREVIEW_KEY) || 'null'); } catch (e) { saved = null; }
+    var now = Date.now();
+    var used = saved && Number(saved.weekly_used) > 0 ? Number(saved.weekly_used) : 0;
+    var resetAt = saved && saved.weekly_reset_at ? Date.parse(saved.weekly_reset_at) : NaN;
+    if (!Number.isFinite(resetAt) || resetAt <= now) { used = 0; resetAt = NaN; }
+    return {
+      weekly: { limit: FREE_WEEKLY, used: used, remaining: Math.max(FREE_WEEKLY - used, 0), reset_at: Number.isFinite(resetAt) ? new Date(resetAt).toISOString() : null }
+    };
+  }
+
+  function bumpPreview() {
+    var current = previewState().weekly;
+    var next = {
+      weekly_used: current.used + 1,
+      weekly_reset_at: current.reset_at || new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString()
+    };
+    try { localStorage.setItem(PREVIEW_KEY, JSON.stringify(next)); } catch (e) {}
+    return previewState();
+  }
+
+  function clearPreview() {
+    try { localStorage.removeItem(PREVIEW_KEY); } catch (e) {}
+  }
+
+  function paintBar(row, bar, text, bucket, label) {
+    var el = document.getElementById(row);
+    var fill = document.getElementById(bar);
+    var out = document.getElementById(text);
+    if (!el || !fill || !out) return;
+    var limit = bucket && Number(bucket.limit) > 0 ? Number(bucket.limit) : 0;
+    el.hidden = limit === 0;
+    if (!limit) return;
+    var used = Number(bucket.used) || 0;
+    var pct = Math.min(100, Math.round((used / limit) * 100));
+    fill.style.width = pct + '%';
+    fill.setAttribute('data-full', used >= limit ? '1' : '0');
+    var left = Math.max(limit - used, 0);
+    var when = bucket.reset_at ? ' · ' + new Date(bucket.reset_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' 리셋' : '';
+    out.textContent = left + '/' + limit + ' 남음' + when;
+    out.title = label + ' 한도';
+  }
+
+  function render() {
+    els.plan.setAttribute('data-plan', state.plan);
+    els.plan.textContent = state.plan === 'paid' ? '유료 플랜' : '무료 플랜';
+    els.note.textContent = state.enforced
+      ? '서버가 실제 한도로 계산 중'
+      : '이 기기에서만 세는 미리보기예요 (로그인하면 서버 계산)';
+    var usage = state.usage || {};
+    paintBar('row5h', 'bar5h', 'txt5h', usage.window_5h, '5시간');
+    paintBar('rowDaily', 'barDaily', 'txtDaily', usage.daily, '일');
+    paintBar('rowWeekly', 'barWeekly', 'txtWeekly', usage.weekly, '주');
+    els.tickets.textContent = '초기화권 ' + (state.tickets || 0) + '장';
+    els.useTicket.disabled = !(state.enforced && state.tickets > 0);
+  }
+
+  function setStatus(text, mode) {
+    els.status.textContent = text;
+    els.status.setAttribute('data-state', mode || 'wait');
+  }
+
+  function api(path, options) {
+    var headers = { 'Content-Type': 'application/json' };
+    if (token()) headers.Authorization = 'Bearer ' + token();
+    return fetch(path, Object.assign({ headers: headers }, options || {})).then(function (response) {
+      return response.json().catch(function () { return {};
+      }).then(function (body) { return { status: response.status, body: body }; });
+    });
+  }
+
+  function checkHealth() {
+    setStatus('AI 연결 확인 중…', 'wait');
+    fetch('/api/health').then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.ok) {
+        setStatus('AI 연결됨 · ' + (j.provider || 'provider') + ' / ' + (j.model || ''), 'on');
+      } else if (j && j.configured) {
+        setStatus('백엔드 응답 없음', 'off');
+      } else {
+        setStatus('AI 키가 아직 없어요 (Vercel 환경변수 필요)', 'off');
+      }
+    }).catch(function () {
+      setStatus('서버에 연결할 수 없어요', 'off');
+    });
+  }
+
+  function loadStatus() {
+    if (!token()) {
+      state.plan = 'free';
+      state.enforced = false;
+      state.usage = previewState();
+      state.limits = { window_5h: 0, daily: 0, weekly: FREE_WEEKLY };
+      state.tickets = 0;
+      render();
+      return Promise.resolve();
+    }
+    return api('/api/billing').then(function (res) {
+      if (res.status === 200 && res.body && res.body.ok) {
+        state.plan = res.body.plan || 'free';
+        state.enforced = Boolean(res.body.configured && res.body.quota && res.body.quota.enforced);
+        state.usage = res.body.usage || null;
+        state.limits = res.body.limits || null;
+        state.tickets = Number(res.body.reset_tickets) || 0;
+        state.planExpires = res.body.plan_expires_at ? new Date(res.body.plan_expires_at).toLocaleDateString('ko-KR') : null;
+        if (!res.body.configured) say('서버에 플랜 저장소(SUPABASE_SERVICE_ROLE_KEY)가 아직 없어서 미리보기로 보여 줘요.');
+        else say('');
+        render();
+        return;
+      }
+      if (res.status === 401) {
+        state.token = null;
+        state.plan = 'free';
+        state.enforced = false;
+        state.usage = previewState();
+        state.tickets = 0;
+        render();
+        return;
+      }
+      say('플랜 정보를 읽지 못했어요. 잠시 뒤에 다시 열어 주세요.', 'error');
+    }).catch(function () {
+      say('플랜 정보를 불러오지 못했어요 (네트워크).', 'error');
+    });
+  }
+
+  function syncAuth() {
+    if (!window.NeoAuth || !window.NeoAuth.configured) {
+      state.token = null;
+      loadStatus();
+      return;
+    }
+    window.NeoAuth.getAccessToken().then(function (value) {
+      state.token = value || null;
+      loadStatus();
+    });
+    window.NeoAuth.onAuthChange(function (session) {
+      state.token = session && session.access_token ? session.access_token : null;
+      loadStatus();
+    });
+  }
+
+  function pickMode(mode) {
+    state.mode = mode;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ask-mode]'), function (btn) {
+      btn.setAttribute('aria-pressed', btn.getAttribute('data-ask-mode') === mode ? 'true' : 'false');
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-ask-mode]'), function (btn) {
+    btn.addEventListener('click', function () { pickMode(btn.getAttribute('data-ask-mode')); });
+  });
+
+  function showAnswer(text, meta) {
+    els.reply.textContent = text;
+    els.meta.textContent = meta || '';
+    els.answer.hidden = false;
+  }
+
+  els.copy.addEventListener('click', function () {
+    var text = els.reply.textContent || '';
+    if (!text) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { els.copy.textContent = '복사됨'; }, function () {});
+      setTimeout(function () { els.copy.textContent = '복사'; }, 1500);
+    }
+  });
+
+  els.form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var text = els.input.value.trim();
+    if (!text || state.busy) return;
+    state.busy = true;
+    els.send.disabled = true;
+    els.send.textContent = '생각 중…';
+    showAnswer('…', state.mode === 'code' ? 'Code' : 'Ask');
+
+    api('/api/chat', {
+      method: 'POST',
+      body: JSON.stringify({ mode: state.mode, messages: [{ role: 'user', content: text }] })
+    }).then(function (res) {
+      var body = res.body || {};
+      if (res.status === 200 && body.reply) {
+        showAnswer(body.reply, (body.provider || '') + ' · ' + (body.model || '').split('/').pop() + ' · ' + (body.mode || ''));
+        applyQuota(body.quota);
+        if (!body.quota || !body.quota.enforced) {
+          state.usage = bumpPreview();
+          state.enforced = false;
+          render();
+        }
+        say('');
+        return;
+      }
+      if (res.status === 429) {
+        applyQuota(body.quota);
+        els.answer.hidden = true;
+        say(body.message || '한도를 다 썼어요.', 'error');
+        return;
+      }
+      if (res.status === 403 && body.error === 'plan_required') {
+        applyQuota(body.quota);
+        els.answer.hidden = true;
+        say(body.message || '유료 플랜 기능이에요.', 'error');
+        return;
+      }
+      els.answer.hidden = true;
+      say(body.message || '답을 받지 못했어요 (' + res.status + ')', 'error');
+    }).catch(function () {
+      els.answer.hidden = true;
+      say('서버에 연결할 수 없어요. 잠시 뒤에 다시 시도해 주세요.', 'error');
+    }).then(function () {
+      state.busy = false;
+      els.send.disabled = false;
+      els.send.textContent = '보내기';
+    });
+  });
+
+  function applyQuota(quota) {
+    if (!quota) return;
+    state.plan = quota.plan === 'paid' ? 'paid' : 'free';
+    state.enforced = Boolean(quota.enforced);
+    if (quota.usage) state.usage = quota.usage;
+    if (quota.limits) state.limits = quota.limits;
+    if (quota.reset_tickets !== undefined) state.tickets = Number(quota.reset_tickets) || 0;
+    render();
+  }
+
+  els.upgrade.addEventListener('click', function () {
+    if (!token()) {
+      say('먼저 로그인해 주세요. 로그인하면 이 계정에 업그레이드가 저장돼요.', 'error');
+      return;
+    }
+    if (state.plan === 'paid') {
+      say('이미 유료 플랜이에요' + (state.planExpires ? ' (만료 ' + state.planExpires + ')' : '') + '.');
+      return;
+    }
+    els.upgrade.disabled = true;
+    api('/api/billing', { method: 'POST', body: JSON.stringify({ action: 'checkout' }) }).then(function (res) {
+      els.upgrade.disabled = false;
+      var body = res.body || {};
+      if (res.status === 200 && body.url) {
+        location.href = body.url;
+        return;
+      }
+      if (res.status === 503) {
+        say((body.message || '결제가 아직 연결되지 않았어요.') + (body.missing && body.missing.length ? ' (필요한 환경변수: ' + body.missing.join(', ') + ')' : '') + ' 리딤 코드로는 바로 업그레이드할 수 있어요.', 'error');
+        return;
+      }
+      say(body.message || '결제 페이지를 열지 못했어요.', 'error');
+    }).catch(function () {
+      els.upgrade.disabled = false;
+      say('서버에 연결할 수 없어요.', 'error');
+    });
+  });
+
+  els.redeemForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var code = els.redeemCode.value.trim();
+    if (!code) return;
+    if (!token()) {
+      say('리딤 코드는 로그인한 계정에 저장돼요. 먼저 로그인해 주세요.', 'error');
+      return;
+    }
+    els.redeemBtn.disabled = true;
+    api('/api/billing', { method: 'POST', body: JSON.stringify({ action: 'redeem', code: code }) }).then(function (res) {
+      els.redeemBtn.disabled = false;
+      var body = res.body || {};
+      if (res.status === 200 && body.ok) {
+        clearPreview();
+        els.redeemCode.value = '';
+        say('유료 플랜이 열렸어요. 만료: ' + (body.plan_expires_at ? new Date(body.plan_expires_at).toLocaleDateString('ko-KR') : '기간 없음') + ' · 초기화권 ' + (body.reset_tickets || 0) + '장');
+        return loadStatus();
+      }
+      if (res.status === 503) {
+        say((body.message || '플랜 저장소가 아직 없어요.') + ' Vercel 에 SUPABASE_SERVICE_ROLE_KEY 를 넣고 마이그레이션을 실행해야 해요.', 'error');
+        return;
+      }
+      say(body.message || '코드를 등록하지 못했어요.', 'error');
+    }).catch(function () {
+      els.redeemBtn.disabled = false;
+      say('서버에 연결할 수 없어요.', 'error');
+    });
+  });
+
+  els.useTicket.addEventListener('click', function () {
+    if (!state.enforced || state.tickets <= 0) return;
+    els.useTicket.disabled = true;
+    api('/api/billing', { method: 'POST', body: JSON.stringify({ action: 'reset_ticket', window: 'all' }) }).then(function (res) {
+      var body = res.body || {};
+      if (res.status === 200 && body.ok) {
+        state.tickets = Number(body.reset_tickets) || 0;
+        if (body.usage) state.usage = body.usage;
+        render();
+        say('초기화권을 썼어요. 한도가 비었습니다.');
+        return;
+      }
+      els.useTicket.disabled = false;
+      say(body.message || '초기화권을 쓰지 못했어요.', 'error');
+    }).catch(function () {
+      els.useTicket.disabled = false;
+      say('서버에 연결할 수 없어요.', 'error');
+    });
+  });
+
+  syncAuth();
+  checkHealth();
+})();
+</script>
+<script>
   window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
 </script>
 <script defer src="/_vercel/insights/script.js"></script>
