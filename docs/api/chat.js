@@ -1,6 +1,8 @@
 export const config = { maxDuration: 60 };
 
-const BACKEND = 'https://8091-agrbqrrn23duv6hcwf4exhnyre.instabox.tech';
+// AI_BACKEND_URL lets the deployment point at any host (EC2, Render, a container)
+// without editing code; the InstaBox address stays as the fallback.
+const BACKEND = (process.env.AI_BACKEND_URL || 'https://8091-agrbqrrn23duv6hcwf4exhnyre.instabox.tech').replace(/\/+$/, '');
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
