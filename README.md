@@ -52,16 +52,70 @@ On a Podroid node, store the database on a persistent path such as `/var/lib/neo
 
 One portal, four apps (`docs/index.html`):
 
-- **Neo AI 채팅** — [docs/ai/index.html](docs/ai/index.html), served at `/ai`. Five selectable models: Neo-2, Neo-2 Plus, Neo-2 Mini, Neo-1 Plus and Neo-1. The Neo-2 series uses 2024 (GPT-4o era) knowledge as its baseline.
+- **Neo AI 채팅** — [docs/ai/index.html](docs/ai/index.html), served at `/ai`. Selectable models: Neo-2.0, Neo-1 Plus and Neo-1 (the buttons are registered client-side; the backend maps each id with `AI_MODELS`). The Neo-2 series uses 2024 (GPT-4o era) knowledge as its baseline.
 - **NeoOS Cloud** — [docs/cloud/index.html](docs/cloud/index.html), served at `/cloud`. Podroid-only guest console with a local engine: deploy, start/stop/reboot/delete and the web terminal work without any backend, with state kept in the browser. `MAX_INSTANCES=4`, Podroid guests are cleaned up after 30 minutes, `ask-cli` install guide, and the Railway free-sandbox quick start. An optional API mode forwards actions to the Podroid backend ([docs/vps/README.md](docs/vps/README.md)).
 - **NeoOS CapCut Studio** — [docs/editor/index.html](docs/editor/index.html), served at `/editor`. Browser video editor: canvas preview, timeline, text overlays, filters, speed control, and MediaRecorder export.
 - **콩밥 먹기: 감옥 생존기 v1.1** — [docs/bean-jail/index.html](docs/bean-jail/index.html), served at `/game`. Retro-sound survival mini game with new events and a hidden ending.
 
 `/vps` and `docs/vps/index.html` redirect to `/cloud`; the Podroid dashboard is NeoOS Cloud. Routing lives in `vercel.json` (root and `docs/`).
 
-The AI chat backend is [neo_ai_server.py](neo_ai_server.py): `GET /health` reports the upstream and `POST /chat` forwards a mapped model plus up to 12 messages to any **OpenAI-compatible** API. The upstream and its key live only in the server environment (`AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, optional `AI_MODELS` / `AI_FALLBACKS`), so the same code serves OpenRouter, Groq, Google AI Studio and a local Ollama (`http://127.0.0.1:11434/v1`) without a client-side key; abuse is capped by a per-IP rate limit and a single-generation lock. `models/*/Modelfile` still defines the local Ollama variants (Neo-2 = 1.5B, Neo-2 Plus = 3B, Neo-2 Mini = 0.5B base) for `./start_ai.sh`, and the port is `NEO_PORT`, then `PORT`, then 8091. The Vercel functions in `docs/api/` proxy to `AI_BACKEND_URL` (falling back to the InstaBox address). Model ids are provider-specific: check the provider's console and `/health`.
+The AI chat backend is [neo_ai_server.py](neo_ai_server.py): `GET /health` reports the upstream and `POST /chat` forwards a mapped model plus up to 12 messages to any **OpenAI-compatible** API. The upstream and its key live only in the server environment (`AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, optional `AI_MODELS` / `AI_FALLBACKS`), so the same code serves OpenRouter, Groq, Google AI Studio and a local Ollama (`http://127.0.0.1:11434/v1`) without a client-side key; abuse is capped by a per-IP rate limit and a single-generation lock. `models/*/Modelfile` still defines the local Ollama variants (Neo-2 = 1.5B, Neo-2 Plus = 3B, Neo-2 Mini = 0.5B base) for `./start_ai.sh`, and the port is `NEO_PORT`, then `PORT`, then 8091. The Vercel functions in `docs/api/` (`chat.js`, `health.js`, `billing.js`) need no separate backend: `/api/chat` uses `AI_BACKEND_URL` when it is set and otherwise calls a provider directly with `OPENROUTER_API_KEY`, `GROQ_API_KEY` or `GEMINI_API_KEY` (first one present wins). With none of them set it answers `503 ai_not_configured` — it never invents a reply. Default models are the ones each provider serves today (`OPENROUTER_MODEL`, `GROQ_MODEL`, `GEMINI_MODEL` override them); model ids are provider-specific, so check the provider's console and `GET /api/health`.
 
 > The admin panel and API settings are stored in the browser. In local-engine mode nothing is deployed to a node: guests are simulated in the browser. Real actions only happen in API mode, where protection comes from the Podroid API token, the 4-guest quota and the 30-minute TTL.
+
+## AI plans, quotas and billing (`/ask` web beta)
+
+`/ask` runs a browser console for `ask-cli` on top of `POST /api/chat`, with the plan rules the site promises:
+
+| plan | modes | limits | extras |
+| --- | --- | --- | --- |
+| `free` | `ask` only | weekly 40 | — (basic features only) |
+| `paid` | `ask` + `code` | 5h 60 · daily 200 · weekly 600 | early access, reset tickets (초기화권), paid features, unlimited coding inside those windows |
+
+Windows are rolling: they start at first use and refill after 5h / 24h / 7 days. Numbers live in
+`api/_lib/plans.js` and `supabase/migrations/20261204_plans_usage_billing.sql` (both start at the table above;
+`NEOOS_LIMITS='{"paid":{"weekly":800}}'` overrides them per deployment).
+
+Server-side enforcement is real when Supabase is configured, and honestly labelled when it is not:
+
+- `POST /api/chat` takes one request from the quota with the SQL function `consume_quota` (atomic, row-locked),
+  refunds it (`refund_quota`) when the provider call fails, and answers `403 plan_required` for `code` on `free`
+  or `429 quota_exceeded` with the window and reset time.
+- With no `SUPABASE_SERVICE_ROLE_KEY` (or no login) it answers with `quota.enforced: false` and the page shows a
+  per-device preview counter. Nothing pretends the server is counting.
+
+**Setup, in order**
+
+1. Run `supabase/migrations/20261204_plans_usage_billing.sql` once in the Supabase SQL editor (idempotent; the file
+   ends with queries to verify the tables).
+2. Vercel → Environment Variables: `SUPABASE_SERVICE_ROLE_KEY` (server only, never in the browser bundle).
+3. For live replies add one of `OPENROUTER_API_KEY` / `GROQ_API_KEY` / `GEMINI_API_KEY` (or `AI_BACKEND_URL`).
+4. For paid upgrades at zero monthly cost, add `NEOOS_REDEEM_CODES` — codes are comma/space separated and read
+   `CODE[:days[:reset_tickets]]`, e.g. `NEOOS-BETA-2026:30:3,TEAM-PASS:90:5`. Redeeming one is a real DB upgrade
+   (`user_plans`, `billing_events`), one redemption per account per code. Multiple-use codes belong in the
+   `redeem_codes` table instead (`max_uses`, `expires_at`, `active`).
+
+**Card checkout stays off until a PG is connected**: without `PAYMENT_CHECKOUT_URL`, `POST /api/billing
+{action:"checkout"}` answers `503 billing_pending` instead of faking a payment.
+
+| variable | purpose |
+| --- | --- |
+| `PAYMENT_CHECKOUT_URL` | checkout endpoint (Polar / Toss / PortOne / Stripe / custom) that receives `{user_id, email, plan, days, success_url, cancel_url, metadata}` and returns `{url}` |
+| `PAYMENT_CHECKOUT_MODE` | `api` (default) or `link` for a fixed payment link |
+| `PAYMENT_PROVIDER` | label stored with the billing event (`polar`, `toss`, `portone`, `stripe`, …) |
+| `PAYMENT_WEBHOOK_SECRET` | HMAC-SHA256 secret for `POST /api/billing/webhook` |
+| `NEOOS_SITE_URL` | origin used for the success/cancel URLs (default `https://neoos-2.vercel.app`) |
+
+The webhook accepts `x-neoos-signature: sha256=<hex>` (HMAC of the raw body) or a Stripe-style
+`t=<ts>,v1=<hex>` header (HMAC of `"<ts>.<body>"`, 5-minute tolerance). It reads the user from
+`data.object.metadata.user_id`, `data.object.client_reference_id` or `metadata.user_id`, the event id from
+`id`, and treats `payment.succeeded`, `checkout.session.completed`, `subscription.active`, `order.paid` … as a
+paid upgrade. Grants are idempotent per `(user_id, external_id)` in `billing_events`.
+
+Endpoints: `GET /api/billing` (plan, usage, reset tickets, billing readiness) · `POST /api/billing
+{action:"checkout"|"redeem"|"reset_ticket"}` · `POST /api/billing/webhook` · `GET /api/health` ·
+`POST /api/chat {mode, messages}`. `api/` and `docs/api/` are byte-identical copies (`tools/sync-docs-api.sh`) so both
+possible Vercel roots work.
 
 ## Docker
 

@@ -128,14 +128,14 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
     <a class="app ai" href="/ai" data-app="ai" aria-label="Neo-1 AI 채팅 열기">
       <div class="apphead">
         <span class="iconbox" aria-hidden="true">🤖</span>
-        <span class="tag live">● LIVE</span>
+        <span class="tag live">● BETA</span>
       </div>
       <h2>Neo-1 AI 채팅</h2>
       <p class="sub">직접 학습시킨 내 AI 모델 · 실시간 대화</p>
       <ul>
         <li>EXAONE 4.0 1.2B를 직접 파인튜닝한 모델</li>
-        <li>VPS에서 실시간으로 답해요 (가짜 데모 아님)</li>
-        <li>Neo-2 · 2 Plus · 2 Mini까지 확장</li>
+        <li>서버에 AI 키를 연결하면 실시간으로 답해요 (가짜 데모 아님)</li>
+        <li>Neo-2.0 · Neo-1 Plus · Neo-1 중에서 선택</li>
       </ul>
       <span class="cta">대화 시작 <span class="arrow">→</span></span>
     </a>
@@ -195,15 +195,16 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
   <footer class="foot">
     <span>© 2026 NeoOS · made by <a href="https://github.com/gw140427-rgb" target="_blank" rel="noopener">@gw140427-rgb</a></span>
     <span>4 apps · no install · <a href="https://github.com/gw140427-rgb/Neoos-2" target="_blank" rel="noopener">GitHub</a></span>
-    <span><a href="/privacy">개인정보 처리방침</a> · <a href="/terms">이용약관</a></span>
+    <span><a href="/privacy" data-app="privacy">개인정보 처리방침</a> · <a href="/terms" data-app="terms">이용약관</a></span>
   </footer>
 </div>
 
 <script>
-/* GitHub Pages(하위 경로)에서도 /cloud·/editor·/game 링크가 열리도록 상대 경로로 바꿔 줘. */
+/* GitHub Pages(하위 경로)에서도 /cloud·/editor·/game 같은 루트 링크가 열리도록 상대 경로로 바꿔 줘.
+ * (예전에는 4개 앱만 바꿔서 /ask · /pricing · /neoos · /privacy · /terms 가 404 였다) */
 (function(){
   if(/(^|\.)github\.io$/i.test(location.hostname)){
-    var legacy={cloud:'./cloud/',editor:'./editor/',game:'./bean-jail/',ai:'./ai/'};
+    var legacy={cloud:'./cloud/',editor:'./editor/',game:'./bean-jail/',ai:'./ai/',ask:'./ask/',neoos:'./neoos/',pricing:'./pricing/',privacy:'./privacy/',terms:'./terms/',admin:'./admin/'};
     document.querySelectorAll('a[data-app]').forEach(function(a){
       var app=a.dataset.app;
       a.setAttribute('href',app==='home'?'./':(legacy[app]||'./'+app+'/'));
