@@ -1,0 +1,82 @@
+# NeoOS-2 백엔드를 도커 호스트(EC2·VPS·Podroid)에서 띄우는 compose 파일.
+#
+#   cp .env.example .env      # 값 채우기
+#   docker compose up -d --build panel     # /api/instances 패널 (기본)
+#   docker compose --profile ai up -d --build ai       # /ai 채팅 백엔드
+#   docker compose --profile mcp up -d --build mcp     # MCP streamable-http
+#
+# 호스트의 .env 에서 읽는 값: NEOOS_API_TOKEN, PORT(기본 8000), DOCKER_GID,
+# AI_BASE_URL, AI_API_KEY, AI_MODEL, NEOOS_MCP_TOKEN 등.
+name: neoos-2
+
+services:
+  # /api/instances 게이트웨이 뒤의 컨테이너 패널.
+  # 호스트 도커 데몬을 그대로 쓰므로 socket 을 마운트하고, 게스트가 8101~8199
+  # 포트로 호스트에 그대로 게시되도록 host 네트워크를 쓴다.
+  panel:
+    build: .
+    image: neoos-2:panel
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      NEOOS_SERVICE: podroid
+      PORT: "${PORT:-8000}"
+      HOST: 0.0.0.0
+      NEOOS_API_TOKEN: "${NEOOS_API_TOKEN:?set NEOOS_API_TOKEN in .env}"
+      NEOOS_NODE_NAME: "${NEOOS_NODE_NAME:-neoos-ec2}"
+      NEOOS_ALLOWED_ORIGINS: "${NEOOS_ALLOWED_ORIGINS:-}"
+      MAX_CONTAINERS: "${MAX_CONTAINERS:-4}"
+      NEOOS_TTL_SECONDS: "${NEOOS_TTL_SECONDS:-1800}"
+      NEOOS_REAPER_INTERVAL: "${NEOOS_REAPER_INTERVAL:-60}"
+      PROTECTED_CONTAINERS: "${PROTECTED_CONTAINERS:-box}"
+      PROTECTED_PREFIXES: "${PROTECTED_PREFIXES:-user-vps-}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    # 호스트 docker 그룹 gid. `stat -c %g /var/run/docker.sock` 값 (보통 999).
+    group_add:
+      - "${DOCKER_GID:-999}"
+
+  # /ai 채팅 백엔드. 외부 OpenAI 호환 API 만 쓰므로 도커 소켓이 필요 없다.
+  ai:
+    profiles: ["ai"]
+    build: .
+    image: neoos-2:ai
+    restart: unless-stopped
+    environment:
+      NEOOS_SERVICE: ai
+      PORT: "${AI_PORT:-8091}"
+      HOST: 0.0.0.0
+      AI_BASE_URL: "${AI_BASE_URL:-}"
+      AI_API_KEY: "${AI_API_KEY:-}"
+      AI_MODEL: "${AI_MODEL:-}"
+      AI_MODELS: "${AI_MODELS:-}"
+      AI_FALLBACKS: "${AI_FALLBACKS:-}"
+      AI_TIMEOUT: "${AI_TIMEOUT:-50}"
+      AI_MAX_TOKENS: "${AI_MAX_TOKENS:-}"
+      AI_TEMPERATURE: "${AI_TEMPERATURE:-}"
+      AI_REASONING_EFFORT: "${AI_REASONING_EFFORT:-}"
+      NEO_RATE_LIMIT: "${NEO_RATE_LIMIT:-40}"
+      NEO_RATE_WINDOW: "${NEO_RATE_WINDOW:-600}"
+    ports:
+      - "${AI_PORT:-8091}:${AI_PORT:-8091}"
+
+  # MCP 서버(SQLite 태스크 저장소). 데이터는 neoos-data 볼륨에 남는다.
+  mcp:
+    profiles: ["mcp"]
+    build: .
+    image: neoos-2:mcp
+    restart: unless-stopped
+    environment:
+      NEOOS_SERVICE: mcp
+      PORT: "${MCP_PORT:-8000}"
+      HOST: 0.0.0.0
+      NEOOS_MCP_TRANSPORT: streamable-http
+      NEOOS_MCP_TOKEN: "${NEOOS_MCP_TOKEN:?set NEOOS_MCP_TOKEN in .env}"
+      NEOOS_DB_PATH: /data/neoos.sqlite3
+    volumes:
+      - neoos-data:/data
+    ports:
+      - "${MCP_PORT:-8000}:${MCP_PORT:-8000}"
+
+volumes:
+  neoos-data:

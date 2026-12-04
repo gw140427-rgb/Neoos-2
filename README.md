@@ -63,6 +63,22 @@ The AI chat backend is [neo_ai_server.py](neo_ai_server.py): `GET /health` repor
 
 > The admin panel and API settings are stored in the browser. In local-engine mode nothing is deployed to a node: guests are simulated in the browser. Real actions only happen in API mode, where protection comes from the Podroid API token, the 4-guest quota and the 30-minute TTL.
 
+## Docker
+
+`Dockerfile` 하나로 네 백엔드를 같은 이미지에서 띄운다. 무엇을 띄울지는 `NEOOS_SERVICE`
+(`podroid`·`status`·`mcp`·`ai`)로 고르고, 포트는 `PORT` 하나로 정해진다(Hugging Face Space 는
+`SPACE_ID` 가 있으면 7860, 그 밖은 8000).
+
+```sh
+docker build -t neoos-2 .
+docker run -p 8000:8000 -e NEOOS_API_TOKEN=... neoos-2          # panel
+docker run -p 8091:8091 -e NEOOS_SERVICE=ai -e AI_BASE_URL=... neoos-2   # /ai backend
+```
+
+도커가 있는 서버(VPS·Podroid)의 compose 예시는 `docker-compose.yml` 과 `docs/deploy/docker.md`, Space 설정은
+`docs/deploy/hf-space-readme.md` 에 있다. 패널은 호스트 도커 소켓이 필요해서 도커가 없는
+PaaS(Hugging Face·Render)에서는 `ai`·`mcp` 만 쓸 수 있다.
+
 ## Safety and persistence
 
 - SQLite is included with standard Python builds; no paid database service is required for this configuration.
