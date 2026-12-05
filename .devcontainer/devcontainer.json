@@ -1,0 +1,13 @@
+{
+  "name": "NeoOS Kernel Dev",
+  "image": "mcr.microsoft.com/devcontainers/base:bookworm",
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential gcc-aarch64-linux-gnu make qemu-system-arm git && aarch64-linux-gnu-gcc --version | head -1 && qemu-system-aarch64 --version | head -1",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools"
+      ]
+    }
+  },
+  "remoteUser": "vscode"
+}
