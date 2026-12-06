@@ -165,6 +165,10 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
         <li><b>4단계 · 사이트에 연결</b> — Vercel 환경변수 <b>NEOOS_BACKEND_URL</b>에 고정 도메인 주소를 넣고, <b>NEOOS_API_TOKEN</b>은 <span class="mono">.env</span>에 정한 값과 똑같이 넣은 뒤 재배포해요. 주소가 고정이라 이 연결은 <b>처음 한 번만</b> 하면 돼요.</li>
         <li><b>5단계 · 확인</b> — <a href="/cloud">/cloud</a> 페이지나 위 <b>호스팅 관리</b>의 상태·목록 새로고침으로 연결됐는지 확인해요.</li>
       </ul>
+      <ul class="diag">
+        <li><b>터널만 따로 켤 때</b> — 기본 절차는 위 <b>compose</b> 방식이에요. 다만 백엔드(<b>neoos-api</b>)는 이미 떠 있고 <b>터널만 꺼졌을 때</b>는 아래 명령 하나로 ngrok만 다시 켤 수 있어요.</li>
+      </ul>
+      <div class="code"><span>docker run -d --name ngrok --network host -e NGROK_AUTHTOKEN=&lt;토큰&gt; ngrok/ngrok:latest http 8000 --domain=&lt;고정 도메인&gt;</span><button type="button" data-copy="docker run -d --name ngrok --network host -e NGROK_AUTHTOKEN=&lt;토큰&gt; ngrok/ngrok:latest http 8000 --domain=&lt;고정 도메인&gt;">복사</button></div>
       <p style="margin-top:10px;font-size:.82rem">✅ 터널 주소는 <b>ngrok 고정 도메인</b>이라 폰을 재부팅하거나 컨테이너를 다시 띄워도 <b>바뀌지 않아요</b>. <b>NEOOS_BACKEND_URL</b>은 처음 한 번만 넣으면 되고, 이후엔 다시 건드릴 필요가 없어요.</p>
     </div>
 
