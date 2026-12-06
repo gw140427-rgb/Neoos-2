@@ -134,6 +134,35 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
       <p style="margin-top:10px;font-size:.82rem">① 서버 켜기 → ② <b>/health</b> 가 <span class="mono">{"status":"ok"}</span> 인지 확인 → ③ 위 두 값을 Vercel에 넣고 재배포. 아래 <b>상태·목록 새로고침</b>이 초록이면 연결 끝이에요.</p>
     </div>
 
+    <h2>📖 백엔드 연결 방법 (Podroid)</h2>
+    <div class="card">
+      <p>폰 Podroid에서 백엔드와 터널을 <b>명령 하나</b>로 띄우고 사이트에 붙이는 순서예요. 토큰 같은 비밀 값은 저장소에 넣지 않고 <b>.env</b> 파일에만 적어요.</p>
+      <ul class="diag">
+        <li><b>1단계 · 준비</b> — 저장소를 받고 <span class="mono">.env</span>를 만들어요. <b>NEOOS_API_TOKEN</b> 값은 길게 정해 두고, 나중에 Vercel에 넣을 값과 똑같이 써야 해요.</li>
+      </ul>
+      <div class="code"><span>git clone https://github.com/gw140427-rgb/Neoos-2.git &amp;&amp; cd Neoos-2 &amp;&amp; cp .env.example .env</span><button type="button" data-copy="git clone https://github.com/gw140427-rgb/Neoos-2.git && cd Neoos-2 && cp .env.example .env">복사</button></div>
+      <div class="code"><span>NEOOS_API_TOKEN=&lt;토큰&gt;</span><button type="button" data-copy="NEOOS_API_TOKEN=">복사</button></div>
+      <ul class="diag">
+        <li><b>1단계 · 준비 (DOCKER_GID)</b> — 아래 명령으로 호스트 docker 그룹 번호를 확인해서 <span class="mono">.env</span>의 <b>DOCKER_GID</b>에 넣어요. 이게 없으면 컨테이너가 <span class="mono">/var/run/docker.sock</span>에 쓸 수 없어서, 서버는 떠도 인스턴스를 만들지 못해요.</li>
+      </ul>
+      <div class="code"><span>stat -c %g /var/run/docker.sock</span><button type="button" data-copy="stat -c %g /var/run/docker.sock">복사</button></div>
+      <div class="code"><span>DOCKER_GID=&lt;위에서 나온 숫자&gt;</span><button type="button" data-copy="DOCKER_GID=">복사</button></div>
+      <ul class="diag">
+        <li><b>2단계 · 실행</b> — 백엔드(<b>neoos-api</b>, 8000번 포트)와 터널(<b>cloudflared</b>)이 한 번에 떠요. <span class="mono">docker compose ps</span>에서 <b>neoos-api</b>가 <b>healthy</b>인지 확인해요.</li>
+      </ul>
+      <div class="code"><span>docker compose up -d --build</span><button type="button" data-copy="docker compose up -d --build">복사</button></div>
+      <div class="code"><span>docker compose ps</span><button type="button" data-copy="docker compose ps">복사</button></div>
+      <ul class="diag">
+        <li><b>3단계 · 터널 주소 확인</b> — 로그에 찍힌 <span class="mono">https://….trycloudflare.com</span> 주소가 사이트가 접속할 백엔드 주소예요.</li>
+      </ul>
+      <div class="code"><span>docker compose logs cloudflared</span><button type="button" data-copy="docker compose logs cloudflared">복사</button></div>
+      <ul class="diag">
+        <li><b>4단계 · 사이트에 연결</b> — Vercel 환경변수 <b>NEOOS_BACKEND_URL</b>에 3단계 주소를 넣고, <b>NEOOS_API_TOKEN</b>은 <span class="mono">.env</span>에 정한 값과 똑같이 넣은 뒤 재배포해요.</li>
+        <li><b>5단계 · 확인</b> — <a href="/cloud">/cloud</a> 페이지나 위 <b>호스팅 관리</b>의 상태·목록 새로고침으로 연결됐는지 확인해요.</li>
+      </ul>
+      <p style="margin-top:10px;font-size:.82rem">⚠️ 터널 주소는 <b>재시작하면 바뀌어요</b>. 폰을 재부팅하거나 컨테이너를 다시 띄우면 3단계를 다시 확인해서 <b>NEOOS_BACKEND_URL</b>을 새 주소로 갈아 넣어야 해요.</p>
+    </div>
+
     <h2>🚨 신고 목록</h2>
     <div class="card">
       <div class="empty" id="reportsEmpty">불러오는 중…</div>

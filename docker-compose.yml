@@ -1,7 +1,8 @@
 # NeoOS-2 백엔드를 도커 호스트(EC2·VPS·Podroid)에서 띄우는 compose 파일.
 #
 #   cp .env.example .env      # 값 채우기
-#   docker compose up -d --build panel     # /api/instances 패널 (기본)
+#   docker compose up -d --build                       # Podroid: 백엔드(neoos-api) + 터널(cloudflared)
+#   docker compose --profile panel up -d --build panel # /api/instances 패널 (EC2·VPS)
 #   docker compose --profile ai up -d --build ai       # /ai 채팅 백엔드
 #   docker compose --profile mcp up -d --build mcp     # MCP streamable-http
 #
@@ -14,6 +15,7 @@ services:
   # 호스트 도커 데몬을 그대로 쓰므로 socket 을 마운트하고, 게스트가 8101~8199
   # 포트로 호스트에 그대로 게시되도록 host 네트워크를 쓴다.
   panel:
+    profiles: ["panel"]
     build: .
     image: neoos-2:panel
     restart: unless-stopped
@@ -35,6 +37,36 @@ services:
     # 호스트 docker 그룹 gid. `stat -c %g /var/run/docker.sock` 값 (보통 999).
     group_add:
       - "${DOCKER_GID:-999}"
+
+  # Podroid 원커맨드 구성: 백엔드 + Cloudflare 터널.
+  #   cp .env.example .env   # NEOOS_API_TOKEN 값 정하기
+  #   docker compose up -d --build
+  # 터널 주소는 `docker compose logs cloudflared` 의 trycloudflare 주소로 확인하고,
+  # 그 주소를 Vercel 의 NEOOS_BACKEND_URL 에 넣는다 (재시작하면 주소가 바뀐다).
+  neoos-api:
+    build: .
+    image: neoos-2:latest
+    container_name: neoos-api
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      NEOOS_SERVICE: podroid
+      PORT: "8000"
+      HOST: 0.0.0.0
+      NEOOS_API_TOKEN: "${NEOOS_API_TOKEN:?set NEOOS_API_TOKEN in .env}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - "${DOCKER_GID:-999}"
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cf-tunnel
+    restart: unless-stopped
+    network_mode: host
+    depends_on:
+      - neoos-api
+    command: tunnel --no-autoupdate --url http://localhost:8000
 
   # /ai 채팅 백엔드. 외부 OpenAI 호환 API 만 쓰므로 도커 소켓이 필요 없다.
   ai:
