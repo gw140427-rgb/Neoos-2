@@ -1,8 +1,11 @@
 """Tests for the Podroid VPS panel: slots, isolation flags, TTL and the terminal."""
 import http.client
 import json
+import os
 import re
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import unittest
@@ -279,6 +282,60 @@ class PodroidPanelTests(unittest.TestCase):
                 self.assertEqual(json.loads(payload)["error"], error, body)
         self.assertFalse([call for call in fake.calls if call[1] == "run"])
 
+    def test_create_applies_the_chosen_size(self):
+        fake = FakeDocker()
+        with self.panel(fake):
+            status, _, body = self.request(
+                "POST",
+                "/api/instances",
+                {"name": "guest-two", "os": "debian", "instance_type": "starter", "volume_gb": 16},
+                headers=self.authed(),
+            )
+        payload = json.loads(body)
+        self.assertEqual(status, 202, body)
+        run = [call for call in fake.calls if call[1] == "run"][0]
+        self.assertIn("--memory=1024m", run)
+        self.assertIn("--cpus=1", run)
+        self.assertIn("neoos.mem_mb=1024", run)
+        self.assertIn("neoos.volume_gb=16", run)
+        self.assertFalse(payload["clamped"])
+        self.assertEqual(payload["applied"], {"cpu": 1.0, "memory_mb": 1024})
+        self.assertEqual(payload["instance"]["spec"], "1 vCPU / 1GB RAM")
+        self.assertEqual(payload["instance"]["storage"], "16GB 저장공간")
+        self.assertEqual(payload["instance"]["instance_type"], "starter")
+
+    def test_create_clamps_to_the_node_ceiling(self):
+        fake = FakeDocker()
+        with self.panel(fake):
+            status, _, body = self.request(
+                "POST",
+                "/api/instances",
+                {"name": "guest-big", "os": "alpine", "instance_type": "performance", "volume_gb": 64},
+                headers=self.authed(),
+            )
+        payload = json.loads(body)
+        self.assertEqual(status, 202, body)
+        run = [call for call in fake.calls if call[1] == "run"][0]
+        # 4 vCPU · 4GB 를 요청해도 노드 상한(2 vCPU · 2GB)을 넘지 않는다.
+        self.assertIn("--memory=%dm" % int(podroid_vps_server.SAFE_MAX_MEMORY_MB), run)
+        self.assertIn("--cpus=%s" % podroid_vps_server.cpu_label(podroid_vps_server.SAFE_MAX_CPU), run)
+        self.assertTrue(payload["clamped"])
+        self.assertEqual(payload["requested"]["cpu"], 4.0)
+        self.assertLessEqual(payload["applied"]["memory_mb"], podroid_vps_server.SAFE_MAX_MEMORY_MB)
+
+    def test_create_rejects_an_unknown_instance_type(self):
+        fake = FakeDocker()
+        with self.panel(fake):
+            status, _, body = self.request(
+                "POST",
+                "/api/instances",
+                {"name": "guest-two", "os": "alpine", "instance_type": "huge"},
+                headers=self.authed(),
+            )
+        self.assertEqual(status, 400)
+        self.assertEqual(json.loads(body)["error"], "unsupported_instance_type")
+        self.assertFalse([call for call in fake.calls if call[1] == "run"])
+
     # -- lifecycle ----------------------------------------------------------
     def test_start_stop_reboot_on_a_guest(self):
         fake = FakeDocker([row()])
@@ -460,6 +517,138 @@ class PodroidPanelTests(unittest.TestCase):
             status, headers, _ = self.request("OPTIONS", headers={"Origin": "http://localhost:8080"})
             self.assertEqual(status, 204)
             self.assertEqual(headers.get("Access-Control-Allow-Origin"), "http://localhost:8080")
+
+    # -- bulk cleanup -------------------------------------------------------
+    def test_cleanup_endpoint_removes_only_expired_guests(self):
+        now = int(time.time())
+        fake = FakeDocker(
+            [
+                row(cid="expired00001", name="old-guest", labels="neoos.managed=guest,neoos.expires_at=%d" % (now - 60)),
+                row(cid="fresh0000001", name="new-guest", labels="neoos.managed=guest,neoos.expires_at=%d" % (now + 600)),
+                row(cid="box000000001", name="box", labels="neoos.managed=guest,neoos.expires_at=%d" % (now - 60)),
+                row(cid="legacy000001", name="legacy", labels=""),
+            ]
+        )
+        with self.panel(fake):
+            status, _, body = self.request("POST", "/api/instances/cleanup", {}, headers=self.authed())
+        payload = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["removed"], ["old-guest"])
+        self.assertEqual(payload["count"], 1)
+        self.assertNotIn("box", payload["removed"])
+        # 보호된 이름은 지웠다고 보고하지 않는다(정리 목록에서도 빠진다).
+        removals = [call for call in fake.calls if call[1] == "rm"]
+        self.assertEqual(removals, [["docker", "rm", "-f", "old-guest"]])
+
+    def test_cleanup_needs_the_token(self):
+        fake = FakeDocker([row()])
+        with self.panel(fake):
+            status, _, _ = self.request("POST", "/api/instances/cleanup", {})
+        self.assertEqual(status, 401)
+        self.assertEqual(fake.calls, [])
+
+    # -- extend (hosting management) ---------------------------------------
+    def ttl_store(self):
+        """A private override file per test, so extensions never leak."""
+        directory = tempfile.mkdtemp(prefix="neoos-ttl-")
+        path = os.path.join(directory, "overrides.json")
+        self.addCleanup(shutil.rmtree, directory, True)
+        patcher = mock.patch.dict(os.environ, {"NEOOS_TTL_STORE": path})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return path
+
+    def extend(self, ref="guest-one", body=None):
+        return self.request(
+            "POST", "/api/instances/%s/extend" % ref, {"ttl_seconds": 1800} if body is None else body, headers=AUTH
+        )
+
+    def test_extend_pushes_the_guest_deadline(self):
+        self.ttl_store()
+        now = int(time.time())
+        fake = FakeDocker([row(labels="neoos.managed=guest,neoos.expires_at=%d" % (now + 600))])
+        with self.panel(fake):
+            status, _, body = self.extend()
+            payload = json.loads(body)
+            self.assertEqual(status, 200)
+            self.assertEqual(payload["action"], "extend")
+            self.assertEqual(payload["id"], "guest-one")
+            self.assertGreaterEqual(payload["ttl_seconds"], 2390)
+            self.assertLessEqual(payload["ttl_seconds"], 2410)
+            status, _, listed = self.request(headers=AUTH)
+        instance = json.loads(listed)["instances"][0]
+        self.assertGreater(instance["ttl_seconds"], 2300)
+        self.assertFalse([call for call in fake.calls if call[1] in {"stop", "restart", "rm", "run"}])
+
+    def test_extend_after_expiry_starts_from_now(self):
+        self.ttl_store()
+        now = int(time.time())
+        fake = FakeDocker([row(labels="neoos.managed=guest,neoos.expires_at=%d" % (now - 500))])
+        with self.panel(fake):
+            status, _, body = self.extend()
+        payload = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertGreater(payload["ttl_seconds"], 1700)
+        self.assertLessEqual(payload["ttl_seconds"], 1800)
+
+    def test_extend_is_capped_by_the_max_ttl(self):
+        self.ttl_store()
+        fake = FakeDocker([row(labels="neoos.managed=guest,neoos.expires_at=%d" % (int(time.time()) + 7000))])
+        with self.panel(fake):
+            status, _, body = self.request(
+                "POST", "/api/instances/guest-one/extend", {"ttl_seconds": podroid_vps_server.MAX_TTL_SECONDS}, headers=AUTH
+            )
+        payload = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertLessEqual(payload["ttl_seconds"], podroid_vps_server.MAX_TTL_SECONDS)
+        self.assertGreater(payload["ttl_seconds"], podroid_vps_server.MAX_TTL_SECONDS - 30)
+
+    def test_extend_refuses_protected_and_unmanaged_containers(self):
+        self.ttl_store()
+        fake = FakeDocker(
+            [
+                row(name="box", labels="neoos.managed=guest,neoos.expires_at=2000000000"),
+                row(cid="111122223333", name="legacy", labels=""),
+                row(cid="444455556666", name="user-vps-2"),
+            ]
+        )
+        with self.panel(fake):
+            for name in ("box", "legacy", "user-vps-2"):
+                status, _, body = self.extend(name)
+                self.assertEqual(status, 403, name)
+                self.assertEqual(json.loads(body)["error"], "protected_container")
+
+    def test_extend_rejects_bad_values_and_unknown_containers(self):
+        self.ttl_store()
+        fake = FakeDocker([row()])
+        with self.panel(fake):
+            for body in ({"ttl_seconds": 10}, {"ttl_seconds": "abc"}, {"ttl_seconds": 999999}):
+                status, _, payload = self.extend(body=body)
+                self.assertEqual(status, 400, body)
+                self.assertEqual(json.loads(payload)["error"], "invalid_ttl_seconds")
+            status, _, payload = self.extend("nosuchcontainer")
+            self.assertEqual(status, 404)
+            self.assertEqual(json.loads(payload)["error"], "container_not_found")
+
+    def test_extend_needs_the_token(self):
+        self.ttl_store()
+        fake = FakeDocker([row()])
+        with self.panel(fake):
+            status, _, _ = self.request(
+                "POST", "/api/instances/guest-one/extend", {"ttl_seconds": 1800}, headers={"Content-Type": "application/json"}
+            )
+        self.assertEqual(status, 401)
+        self.assertEqual(fake.calls, [])
+
+    def test_extend_does_not_keep_a_removed_container(self):
+        self.ttl_store()
+        fake = FakeDocker([row(labels="neoos.managed=guest,neoos.expires_at=2000000000")])
+        with self.panel(fake):
+            self.extend()
+            self.assertEqual(podroid_vps_server.load_ttl_overrides(), {"aaaabbbbcccc": mock.ANY})
+            status, _, _ = self.request("DELETE", "/api/instances/guest-one", headers=AUTH)
+            self.assertEqual(status, 202)
+        self.assertEqual(podroid_vps_server.load_ttl_overrides(), {})
 
     # -- source guardrails --------------------------------------------------
     def test_source_never_uses_a_shell(self):

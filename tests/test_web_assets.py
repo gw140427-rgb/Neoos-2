@@ -95,12 +95,14 @@ class CloudConsoleTests(unittest.TestCase):
         self.html = read("cloud/index.html")
 
     def test_identity_and_navigation(self):
+        # 일반 방문자용 화면: 기술 상품명 대신 "내 가상 서버"로 말한다.
         self.assertIn("<title>NeoOS Cloud", self.html)
-        self.assertIn("독립형 AI 샌드박스", self.html)
+        self.assertIn("내 가상 서버", self.html)
         for path in ('"/cloud"', '"/editor"', '"/game"'):
             self.assertIn(path, self.html)
-        self.assertIn("Podroid", self.html)
         self.assertNotIn("AWS EC2", self.html)
+        # 운영자용 백엔드 이름은 일반 화면에 노출하지 않는다.
+        self.assertNotIn("Podroid", self.html)
 
     def test_admin_gate_has_no_embedded_ssh_password(self):
         self.assertNotIn("DEFAULT_PASSWORD", self.html)
@@ -118,7 +120,7 @@ class CloudConsoleTests(unittest.TestCase):
 
     def test_credit_guardrails_and_expiry(self):
         self.assertIn("MAX_INSTANCES=4", self.html)
-        self.assertIn("게스트 30분 자동 정리", self.html)
+        self.assertIn("30분 뒤 자동 정리", self.html)
         self.assertIn("만료", self.html)
         self.assertIn("podroid-guest", self.html)
 

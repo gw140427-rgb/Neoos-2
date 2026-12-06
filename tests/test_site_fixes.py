@@ -45,12 +45,14 @@ class WorkingCloudEngineTests(unittest.TestCase):
         self.html = read("cloud/index.html")
 
     def test_every_instance_action_is_enabled(self):
+        # 버튼 이름은 쉽게 바뀌었지만, 여섯 동작은 그대로 항상 눌릴 수 있어야 한다.
         for snippet in (
-            "addBtn('💻 터미널','',function(){openWebTerminal(inst);},runable",
-            "addBtn('ℹ️ 연결 정보','ghost',function(){openTerminal(inst);},!locked",
-            "addBtn('🔄 재부팅','',function(){rebootInstance(inst);},!locked",
-            "addBtn('▶️ 시작','',function(){startInstance(inst);},!locked",
-            "addBtn('⏹️ 중지','',function(){stopInstance(inst,false);},!locked",
+            "addBtn('💻 터미널 열기','',function(){openWebTerminal(inst);},runable",
+            "addBtn('🔑 접속 정보','ghost',function(){openTerminal(inst);},!locked",
+            "addBtn('⏱️ 30분 연장','',function(){extendInstance(inst);},!locked&&deadline>0",
+            "addBtn('🔄 다시 시작','',function(){rebootInstance(inst);},!locked",
+            "addBtn('▶️ 켜기','',function(){startInstance(inst);},!locked",
+            "addBtn('⏹️ 끄기','',function(){stopInstance(inst,false);},!locked",
             "addBtn('🗑️ 삭제','danger',function(){terminateInstance(inst);},!locked",
         ):
             self.assertIn(snippet, self.html)
@@ -79,8 +81,19 @@ class WorkingCloudEngineTests(unittest.TestCase):
             self.assertIn("head==='%s'" % command, self.html)
 
     def test_token_is_never_sent_to_a_foreign_endpoint(self):
-        self.assertIn("if(token&&(!base||base===location.origin))", self.html)
-        self.assertIn("if(url&&!/^https:\\/\\/[^\\s/]+/i.test(url))", self.html)
+        # 저장한 서버 토큰은 설정한 서버(또는 같은 출처)로만 간다.
+        self.assertIn("if(token)result.Authorization='Bearer '+token;", self.html)
+        # Supabase 로그인 토큰(JWT)은 커스텀 서버로 절대 나가지 않는다.
+        self.assertIn("if(!endpointBase()&&window.NeoAuth&&NeoAuth.getAccessToken)", self.html)
+        # 커스텀 주소는 https(또는 로컬 테스트용 localhost http)만 허용한다.
+        self.assertIn("function safeEndpoint(raw){", self.html)
+        self.assertIn("if(url.protocol==='https:')return url.origin;", self.html)
+        self.assertIn("if(url.protocol==='http:'&&isLocal)return url.origin;", self.html)
+        # 세션 토큰은 기본 게이트웨이(동일 출처)에만 붙는다.
+        self.assertIn("if(!endpointBase()&&window.NeoAuth&&NeoAuth.getAccessToken)", self.html)
+        # 접속 토큰은 localStorage가 아니라 sessionStorage에만 둔다.
+        self.assertIn("sessionStorage.setItem(KEYS.token", self.html)
+        self.assertNotIn("localStorage.setItem(KEYS.token", self.html)
 
     def test_stats_are_not_hardcoded_fake_numbers(self):
         self.assertNotIn("$119.03", self.html)
@@ -126,9 +139,12 @@ class PodroidOnlyTests(unittest.TestCase):
 
     def test_podroid_is_the_declared_backend(self):
         cloud = read('cloud/index.html')
+        # 기본 사양 프리셋은 여전히 podroid 백엔드의 무료 슬롯이고,
+        # 노드 이름은 운영자 화면(/admin)에만 나온다.
         self.assertIn('podroid-guest', cloud)
-        self.assertIn('Podroid 노드', cloud)
         self.assertIn('value="podroid"', cloud)
+        self.assertNotIn('Podroid 노드', cloud)
+        self.assertIn('NEOOS_BACKEND_URL', read('admin/index.html'))
         podroid = (ROOT / 'podroid_vps_server.py').read_text(encoding='utf-8')
         self.assertIn('Podroid', podroid)
         self.assertIn('MAX_CONTAINERS', podroid)

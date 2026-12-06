@@ -12,17 +12,20 @@
 // Allowed surface:
 //   GET    /api/instances                    -> list + live stats
 //   POST   /api/instances                    -> create a guest container
-//   POST   /api/instances/{id}/start|stop|reboot|exec
+//   POST   /api/instances/cleanup            -> remove every expired guest
+//   POST   /api/instances/{id}/start|stop|reboot|exec|extend
 //   DELETE /api/instances/{id}               -> destroy (protected ids refused)
 
 const SLUG = '[a-zA-Z0-9][a-zA-Z0-9_.-]{1,63}';
 const COLLECTION = /^\/api\/instances$/;
+const CLEANUP = /^\/api\/instances\/cleanup$/;
 const ITEM = new RegExp('^/api/instances/' + SLUG + '$');
-const ACTION = new RegExp('^/api/instances/' + SLUG + '/(start|stop|reboot|exec)$');
-const KNOWN_PATHS = [COLLECTION, ITEM, ACTION];
+const ACTION = new RegExp('^/api/instances/' + SLUG + '/(start|stop|reboot|exec|extend)$');
+const KNOWN_PATHS = [COLLECTION, CLEANUP, ITEM, ACTION];
 const ROUTES = [
   { method: 'GET', path: COLLECTION },
   { method: 'POST', path: COLLECTION },
+  { method: 'POST', path: CLEANUP },
   { method: 'POST', path: ACTION },
   { method: 'DELETE', path: ITEM }
 ];
@@ -82,6 +85,39 @@ async function verifyCaller(req) {
   }
 }
 
+function bearerToken(req) {
+  const header = String((req.headers && req.headers.authorization) || '');
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  return match ? match[1].trim() : '';
+}
+
+// A valid JWT is not enough: a banned account must be refused by the API too,
+// not only hidden in the UI. The lookup uses the caller's own token (RLS), and
+// fails open on a database hiccup so an outage never locks everyone out.
+async function callerBanned(caller, accessToken) {
+  if (!caller || !caller.id || !accessToken) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const url = `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(caller.id)}&select=banned_until,banned_forever&limit=1`;
+    const response = await fetch(url, {
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
+      signal: controller.signal,
+      redirect: 'error'
+    });
+    if (!response.ok) return false;
+    const rows = await response.json();
+    const row = Array.isArray(rows) ? rows[0] : null;
+    if (!row) return false;
+    if (row.banned_forever === true) return true;
+    return Boolean(row.banned_until && new Date(row.banned_until).getTime() > Date.now());
+  } catch (err) {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function validCreateBody(text) {
   let body;
   try {
@@ -124,6 +160,12 @@ export default async function handler(req, res) {
     return res.status(401).json({
       error: 'unauthorized',
       message: '로그인이 필요합니다. 사이트에서 로그인한 뒤 다시 시도해 주세요.'
+    });
+  }
+  if (await callerBanned(caller, bearerToken(req))) {
+    return res.status(403).json({
+      error: 'account_banned',
+      message: '이용이 정지된 계정이에요. 서버를 조작할 수 없습니다.'
     });
   }
 

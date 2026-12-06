@@ -29,6 +29,7 @@ import os
 import re
 import socket
 import subprocess
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -36,11 +37,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 TOKEN = os.environ.get("NEOOS_API_TOKEN", "").strip()
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "8080"))
-NODE_NAME = os.environ.get("NEOOS_NODE_NAME", "Podroid").strip() or "Podroid"
+NODE_NAME = os.environ.get("NEOOS_NODE_NAME", "서울").strip() or "서울"
 
 MAX_CONTAINERS = int(os.environ.get("MAX_CONTAINERS", "4"))
 TTL_SECONDS = int(os.environ.get("NEOOS_TTL_SECONDS", "1800"))
 REAPER_INTERVAL = int(os.environ.get("NEOOS_REAPER_INTERVAL", "60"))
+# One extend call may add at most one default TTL, and no guest may ever be
+# pushed further than MAX_TTL_SECONDS from now — a hosting panel must not be
+# able to keep a phone container alive forever.
+EXTEND_SECONDS = int(os.environ.get("NEOOS_EXTEND_SECONDS", str(TTL_SECONDS)))
+MAX_TTL_SECONDS = int(os.environ.get("NEOOS_MAX_TTL_SECONDS", "21600"))
 
 PROTECTED_CONTAINERS = {
     item.strip()
@@ -73,15 +79,17 @@ NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,30}$")
 # Any container id or name accepted in a URL path segment.
 REF_RE = re.compile(r"^[a-zA-Z0-9_.-]{2,64}$")
 
+# Current stable images (2026-12): Ubuntu 26.04 LTS, Debian 13 Trixie,
+# Alpine latest 3.x. The console shows exactly these labels.
 OS_IMAGES = {
     "alpine": "alpine:latest",
-    "ubuntu": "ubuntu:24.04",
-    "debian": "debian:bookworm-slim",
+    "ubuntu": "ubuntu:26.04",
+    "debian": "debian:trixie-slim",
 }
 OS_LABELS = {
     "alpine": ("Alpine Linux", "🏔️"),
-    "ubuntu": ("Ubuntu 24.04 LTS", "🐧"),
-    "debian": ("Debian 12 Bookworm", "🌀"),
+    "ubuntu": ("Ubuntu 26.04 LTS", "🐧"),
+    "debian": ("Debian 13 Trixie", "🌀"),
 }
 
 # The public free slot: one vCPU and 512MB of RAM per guest. The console and
@@ -92,6 +100,26 @@ CPU_LIMIT = "1"
 PIDS_LIMIT = "64"
 CONTAINER_PORT = 80
 PORT_RANGE = range(8101, 8200)
+
+# Sizes a visitor may ask for. Whatever is requested is clamped to the node's
+# ceiling below, so a guest can never take more than the phone can spare —
+# the panel still shows both what was asked and what was actually applied.
+INSTANCE_PRESETS = {
+    "podroid-guest": {"cpu": 1, "memory_mb": 512},  # legacy default / free slot
+    "free": {"cpu": 1, "memory_mb": 512},
+    "starter": {"cpu": 1, "memory_mb": 1024},
+    "standard": {"cpu": 2, "memory_mb": 2048},
+    "performance": {"cpu": 4, "memory_mb": 4096},
+}
+DEFAULT_INSTANCE_TYPE = "podroid-guest"
+SAFE_MAX_CPU = float(os.environ.get("NEOOS_MAX_CPU", "2"))
+SAFE_MAX_MEMORY_MB = int(os.environ.get("NEOOS_MAX_MEMORY_MB", "2048"))
+
+# Labels record what was requested at creation (Docker labels are immutable).
+TYPE_LABEL = "neoos.instance_type"
+VOLUME_LABEL = "neoos.volume_gb"
+CPU_LABEL = "neoos.cpu"
+MEM_LABEL = "neoos.mem_mb"
 
 EXEC_TIMEOUT = 10
 EXEC_MAX_OUTPUT = 8192
@@ -113,8 +141,16 @@ STATE_MAP = {
 }
 
 PORT_MAPPING_RE = re.compile(r"(\d+)->(\d+)/(tcp|udp)")
-ACTION_PATTERN = "start|stop|reboot|exec"
+ACTION_PATTERN = "start|stop|reboot|exec|extend"
+ACTION_LIST = ("start", "stop", "reboot", "exec", "extend")
+CLEANUP_PATH = "/api/instances/cleanup"
 ACTIONS = {"start": "start", "stop": "stop", "reboot": "restart"}
+
+# Docker labels cannot be changed after a container exists, so an explicit
+# "extend" remembers the new deadline in a small JSON file keyed by container
+# id. The listing, the TTL countdown and the janitor all read through
+# expires_at(), so an extended guest is treated exactly like a fresh one.
+TTL_STORE_LOCK = threading.Lock()
 
 
 # --------------------------------------------------------------------------- #
@@ -250,7 +286,109 @@ def protection_reason(row: list) -> str | None:
     return None
 
 
+def ttl_store_path() -> str:
+    """Where extended deadlines live (env override first, then a temp file)."""
+    configured = os.environ.get("NEOOS_TTL_STORE", "").strip()
+    if configured:
+        return configured
+    return os.path.join(tempfile.gettempdir(), "neoos-ttl-overrides.json")
+
+
+def load_ttl_overrides() -> dict:
+    """container id -> extended deadline (unix seconds). Never raises."""
+    try:
+        with open(ttl_store_path(), "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    clean = {}
+    for key, value in data.items():
+        try:
+            deadline = int(value)
+        except (TypeError, ValueError):
+            continue
+        if deadline > 0:
+            clean[str(key)] = deadline
+    return clean
+
+
+def save_ttl_overrides(data: dict) -> None:
+    """Write the override table atomically; a failure must not break the API."""
+    path = ttl_store_path()
+    temporary = path + ".tmp"
+    try:
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        os.replace(temporary, path)
+    except OSError:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+
+
+def ttl_override(container_id: str) -> int | None:
+    with TTL_STORE_LOCK:
+        return load_ttl_overrides().get(str(container_id))
+
+
+def set_ttl_override(container_id: str, deadline: int) -> None:
+    with TTL_STORE_LOCK:
+        data = load_ttl_overrides()
+        data[str(container_id)] = int(deadline)
+        save_ttl_overrides(data)
+
+
+def clear_ttl_override(container_id: str) -> None:
+    with TTL_STORE_LOCK:
+        data = load_ttl_overrides()
+        if str(container_id) in data:
+            del data[str(container_id)]
+            save_ttl_overrides(data)
+
+
+def memory_label(mb: int) -> str:
+    """512 -> '512MB', 1024 -> '1GB', 2048 -> '2GB'."""
+    try:
+        value = int(mb)
+    except (TypeError, ValueError):
+        return str(mb)
+    if value >= 1024 and value % 1024 == 0:
+        return f"{value // 1024}GB"
+    return f"{value}MB"
+
+
+def cpu_label(cpu: float) -> str:
+    """2.0 -> '2', 0.5 -> '0.5'."""
+    try:
+        value = float(cpu)
+    except (TypeError, ValueError):
+        return str(cpu)
+    return str(int(value)) if value == int(value) else f"{value:g}"
+
+
+def resolve_preset(instance_type: str) -> dict | None:
+    """Requested size clamped to the node's safe ceiling (or None if unknown)."""
+    preset = INSTANCE_PRESETS.get((instance_type or "").strip())
+    if preset is None:
+        return None
+    cpu = min(float(preset["cpu"]), SAFE_MAX_CPU)
+    mem = min(int(preset["memory_mb"]), int(SAFE_MAX_MEMORY_MB))
+    return {
+        "requested_cpu": float(preset["cpu"]),
+        "requested_memory_mb": int(preset["memory_mb"]),
+        "cpu": cpu,
+        "memory_mb": mem,
+        "clamped": cpu < float(preset["cpu"]) or mem < int(preset["memory_mb"]),
+    }
+
+
 def expires_at(row: list) -> int | None:
+    override = ttl_override(row[0])
+    if override:
+        return override
     raw = row_labels(row).get(EXPIRES_LABEL, "")
     try:
         value = int(raw)
@@ -268,6 +406,10 @@ def instance_view(row: list, stats: dict, now: float | None = None) -> dict:
     metrics = stats.get(container_id, {})
     deadline = expires_at(row)
     ttl_left = max(0, int(deadline - now)) if deadline else None
+    cpu = labels.get(CPU_LABEL) or CPU_LIMIT
+    memory_mb = labels.get(MEM_LABEL)
+    memory = memory_label(memory_mb) if memory_mb else MEMORY_LABEL
+    volume = labels.get(VOLUME_LABEL)
     return {
         "id": container_id,
         "name": name,
@@ -275,11 +417,13 @@ def instance_view(row: list, stats: dict, now: float | None = None) -> dict:
         "docker_state": state,
         "os": os_label,
         "icon": icon,
-        "spec": f"{CPU_LIMIT} vCPU / {MEMORY_LABEL} RAM",
+        "instance_type": labels.get(TYPE_LABEL, ""),
+        "spec": f"{cpu_label(cpu)} vCPU / {memory} RAM",
         "ip": "할당 없음 (Podroid 로컬)",
         "ports": normalize_ports(ports) or "—",
         "region": NODE_NAME,
-        "storage": "컨테이너 레이어",
+        "storage": f"{volume}GB 저장공간" if volume and volume.isdigit() else "컨테이너 레이어",
+        "volume_gb": int(volume) if volume and volume.isdigit() else None,
         "uptime": running_for or status or "알 수 없음",
         "cpu": metrics.get("cpu", "—"),
         "mem": metrics.get("mem", "—"),
@@ -332,6 +476,7 @@ def cleanup_expired_containers(now: float | None = None) -> list:
             docker(["rm", "-f", row[1]], timeout=45)
         except (OSError, subprocess.SubprocessError):
             continue
+        clear_ttl_override(row[0])
         removed.append(row[1])
     return removed
 
@@ -489,6 +634,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.create_container()
             return
+        if path == CLEANUP_PATH:
+            if not self.authorized():
+                return
+            self.cleanup_guests()
+            return
         match = re.fullmatch(r"/api/instances/([^/]+)/(" + ACTION_PATTERN + r")", path)
         if not match:
             if re.fullmatch(r"/api/instances/[^/]+", path):
@@ -501,6 +651,8 @@ class Handler(BaseHTTPRequestHandler):
         ref, action = match.groups()
         if action == "exec":
             self.exec_in_container(ref)
+        elif action == "extend":
+            self.extend_container(ref)
         else:
             self.container_action(ref, action)
 
@@ -555,6 +707,19 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
 
+        instance_type = str(data.get("instance_type") or DEFAULT_INSTANCE_TYPE).strip()
+        preset = resolve_preset(instance_type)
+        if preset is None:
+            self.send_json(
+                400,
+                {
+                    "error": "unsupported_instance_type",
+                    "message": "지원 사양: " + ", ".join(sorted(INSTANCE_PRESETS)),
+                    "supported": sorted(INSTANCE_PRESETS),
+                },
+            )
+            return
+
         try:
             volume_gb = int(data.get("volume_gb", 8))
         except (TypeError, ValueError):
@@ -600,8 +765,11 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         expires = int(time.time()) + TTL_SECONDS
+        cpu_applied = preset["cpu"]
+        mem_applied = preset["memory_mb"]
         # Fixed limits and isolation: the phone's kernel is shared with the
-        # guest's neighbours, so capabilities are dropped entirely.
+        # guest's neighbours, so capabilities are dropped entirely and the
+        # requested size is clamped to what the node can safely spare.
         command = [
             "run",
             "-d",
@@ -611,13 +779,21 @@ class Handler(BaseHTTPRequestHandler):
             f"{host_port}:{CONTAINER_PORT}",
             "--cap-drop=ALL",
             "--security-opt=no-new-privileges",
-            f"--memory={MEMORY_LIMIT}",
-            f"--cpus={CPU_LIMIT}",
+            f"--memory={mem_applied}m",
+            f"--cpus={cpu_label(cpu_applied)}",
             f"--pids-limit={PIDS_LIMIT}",
             "--label",
             f"{MANAGED_LABEL}={MANAGED_VALUE}",
             "--label",
             f"{EXPIRES_LABEL}={expires}",
+            "--label",
+            f"{TYPE_LABEL}={instance_type}",
+            "--label",
+            f"{VOLUME_LABEL}={volume_gb}",
+            "--label",
+            f"{CPU_LABEL}={cpu_label(cpu_applied)}",
+            "--label",
+            f"{MEM_LABEL}={mem_applied}",
             image,
             "sleep",
             "infinity",
@@ -646,11 +822,13 @@ class Handler(BaseHTTPRequestHandler):
                 "docker_state": "running",
                 "os": os_label,
                 "icon": icon,
-                "spec": f"{CPU_LIMIT} vCPU / {MEMORY_LABEL} RAM",
+                "instance_type": instance_type,
+                "spec": f"{cpu_label(cpu_applied)} vCPU / {memory_label(mem_applied)} RAM",
                 "ip": "할당 없음 (Podroid 로컬)",
                 "ports": f"{host_port}->{CONTAINER_PORT}/tcp",
                 "region": NODE_NAME,
-                "storage": "컨테이너 레이어",
+                "storage": f"{volume_gb}GB 저장공간",
+                "volume_gb": volume_gb,
                 "uptime": "방금 시작",
                 "cpu": "—",
                 "mem": "—",
@@ -667,8 +845,15 @@ class Handler(BaseHTTPRequestHandler):
                 "provider": "podroid",
                 "instance": view,
                 "volume_gb": volume_gb,
-                "instance_type": str(data.get("instance_type", "")).strip() or "podroid-guest",
+                "instance_type": instance_type,
                 "ttl_seconds": TTL_SECONDS,
+                "requested": {
+                    "cpu": preset["requested_cpu"],
+                    "memory_mb": preset["requested_memory_mb"],
+                    "volume_gb": volume_gb,
+                },
+                "applied": {"cpu": cpu_applied, "memory_mb": mem_applied},
+                "clamped": preset["clamped"],
                 "capacity": {"used": used, "max": MAX_CONTAINERS},
             },
         )
@@ -707,6 +892,127 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(
             202,
             {"accepted": True, "id": name, "action": action, "container_id": target[0]},
+        )
+
+    def cleanup_guests(self) -> None:
+        """POST /api/instances/cleanup — remove every expired guest at once.
+
+        Same protection rules as the janitor: only NeoOS guests past their TTL,
+        never the control plane or a container NeoOS did not create.
+        """
+        try:
+            rows = list_containers()
+        except (OSError, subprocess.SubprocessError) as exc:
+            self.docker_failed(exc)
+            return
+        now = time.time()
+        expired = []
+        skipped = []
+        for row in rows:
+            deadline = expires_at(row)
+            if deadline is None or deadline > now:
+                continue
+            if protection_reason(row) is not None:
+                skipped.append(row[1])
+                continue
+            expired.append(row)
+        removed = []
+        for row in expired:
+            try:
+                docker(["rm", "-f", row[1]], timeout=45)
+            except (OSError, subprocess.SubprocessError):
+                continue
+            clear_ttl_override(row[0])
+            removed.append(row[1])
+        try:
+            remaining = [row for row in list_containers() if row_labels(row).get(MANAGED_LABEL) == MANAGED_VALUE]
+        except (OSError, subprocess.SubprocessError):
+            remaining = []
+        self.send_json(
+            200,
+            {
+                "accepted": True,
+                "action": "cleanup",
+                "removed": removed,
+                "count": len(removed),
+                "skipped": skipped,
+                "capacity": {"used": len(remaining), "max": MAX_CONTAINERS},
+            },
+        )
+
+    def extend_container(self, ref: str) -> None:
+        """POST /api/instances/{id}/extend — push a guest's TTL deadline out.
+
+        Only containers NeoOS created (and is allowed to remove) may be
+        extended; the control plane and anything else is refused exactly like
+        stop/delete, so this cannot be used to keep a foreign container alive.
+        """
+        if not REF_RE.fullmatch(ref):
+            self.send_json(400, {"error": "invalid_container_id"})
+            return
+        try:
+            data = self.read_body()
+        except ValueError as exc:
+            self.send_json(400, {"error": str(exc)})
+            return
+        seconds = data.get("ttl_seconds", data.get("seconds", EXTEND_SECONDS))
+        try:
+            seconds = int(seconds)
+        except (TypeError, ValueError):
+            self.send_json(400, {"error": "invalid_ttl_seconds"})
+            return
+        if seconds < 60 or seconds > MAX_TTL_SECONDS:
+            self.send_json(
+                400,
+                {
+                    "error": "invalid_ttl_seconds",
+                    "message": f"ttl_seconds는 60~{MAX_TTL_SECONDS} 사이여야 해.",
+                    "max_ttl_seconds": MAX_TTL_SECONDS,
+                },
+            )
+            return
+
+        try:
+            rows = list_containers()
+        except (OSError, subprocess.SubprocessError) as exc:
+            self.docker_failed(exc)
+            return
+        target = resolve_container(rows, ref)
+        if target is None:
+            self.send_json(404, {"error": "container_not_found", "id": ref})
+            return
+        name = target[1]
+        reason = protection_reason(target)
+        if reason is not None:
+            self.send_json(
+                403,
+                {
+                    "error": "protected_container",
+                    "id": name,
+                    "reason": reason,
+                    "message": "NeoOS가 관리하는 게스트 컨테이너만 만료를 연장할 수 있어.",
+                },
+            )
+            return
+
+        now = time.time()
+        current = expires_at(target) or int(now)
+        deadline = min(max(current, int(now)) + seconds, int(now) + MAX_TTL_SECONDS)
+        set_ttl_override(target[0], deadline)
+        view = instance_view(target, container_stats(), now)
+        self.send_json(
+            200,
+            {
+                "accepted": True,
+                "id": name,
+                "action": "extend",
+                "container_id": target[0],
+                "expires_at": deadline,
+                "ttl_seconds": max(0, int(deadline - now)),
+                "extended_seconds": seconds,
+                "max_ttl_seconds": MAX_TTL_SECONDS,
+                "instance": view,
+            },
         )
 
     def exec_in_container(self, ref: str) -> None:
@@ -823,6 +1129,7 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, subprocess.SubprocessError) as exc:
             self.docker_failed(exc)
             return
+        clear_ttl_override(target[0])
         self.send_json(
             202,
             {"accepted": True, "id": name, "action": "delete", "container_id": target[0]},

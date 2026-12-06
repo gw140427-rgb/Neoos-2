@@ -14,7 +14,28 @@
 > `podroid` 하나다. 브라우저 → (Supabase 로그인 토큰 검증, Vercel) →
 > `NEOOS_BACKEND_URL` + `NEOOS_API_TOKEN` → 컨테이너의 `/api/instances`.
 > `NEOOS_BACKEND_URL`에는 **`/api` 없이** 호스트 루트를 넣는다.
-> 예: `https://ec2-…:8000` 또는 `https://neo.example.com`.
+> 예: `https://neo.example.com` 또는 `http://192.168.0.10:8000`.
+
+## 가장 빠른 연결 (2개 값 + 한 줄)
+
+1. 서버(도커가 있는 기기)에서 이 한 줄로 패널을 켠다.
+
+       docker build -t neoos-2 . && docker run -d --name neoos-api -p 8000:8000 -e NEOOS_API_TOKEN=긴-비밀-문자열 -v /var/run/docker.sock:/var/run/docker.sock neoos-2
+
+   도커가 이미 있는 폰/서버라면 `python3 podroid_vps_server.py` 한 줄이면 된다.
+
+2. Vercel 프로젝트 → Settings → Environment Variables 에 **딱 두 개**를 넣고 재배포한다.
+
+       NEOOS_BACKEND_URL=https://내-서버-주소     # 끝에 /api 없이
+       NEOOS_API_TOKEN=긴-비밀-문자열            # 위 -e 값과 같은 문자열
+
+3. `https://내-서버-주소/health` 가 `{"status":"ok","provider":"podroid"}` 인지 확인한다.
+   사이트의 `/admin` (관리자 세션, 숨겨진 잠금 해제 `?unlock=1`) → 호스팅 관리에서
+   **상태·목록 새로고침**이 초록이면 연결 끝이다.
+
+`main` 에 머지하면 Vercel이 `docs/` 를 자동으로 다시 배포한다. HTML 은
+`Cache-Control: public, max-age=0, must-revalidate` 로 응답하므로, 내용이 바뀌면
+새로고침만 해도 최신 페이지가 뜬다(예전 페이지가 캐시에 남지 않는다).
 
 ## 포트 규칙
 
