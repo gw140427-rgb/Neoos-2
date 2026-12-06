@@ -11,7 +11,7 @@
 # Hugging Face Space 는 7860 (컨테이너에 SPACE_ID 가 있고 PORT 가 비어 있을 때).
 #
 #   docker build -t neoos-2 .
-#   docker run -p 8000:8000 --env-file .env neoos-2
+#   docker run --network host --env-file .env -v /var/run/docker.sock:/var/run/docker.sock neoos-2
 #
 FROM python:3.12-slim-bookworm
 

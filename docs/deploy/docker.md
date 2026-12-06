@@ -20,7 +20,7 @@
 
 1. 서버(도커가 있는 기기)에서 이 한 줄로 패널을 켠다.
 
-       docker build -t neoos-2 . && docker run -d --name neoos-api -p 8000:8000 -e NEOOS_API_TOKEN=긴-비밀-문자열 -v /var/run/docker.sock:/var/run/docker.sock neoos-2
+       docker build -t neoos-2 . && docker run -d --name neoos-api --network host -e NEOOS_API_TOKEN=<토큰> -v /var/run/docker.sock:/var/run/docker.sock neoos-2
 
    도커가 이미 있는 폰/서버라면 `python3 podroid_vps_server.py` 한 줄이면 된다.
 

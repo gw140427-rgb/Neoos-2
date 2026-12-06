@@ -125,7 +125,7 @@ possible Vercel roots work.
 
 ```sh
 docker build -t neoos-2 .
-docker run -p 8000:8000 -e NEOOS_API_TOKEN=... neoos-2          # panel
+docker run -d --name neoos-api --network host -e NEOOS_API_TOKEN=<토큰> -v /var/run/docker.sock:/var/run/docker.sock neoos-2   # panel
 docker run -p 8091:8091 -e NEOOS_SERVICE=ai -e AI_BASE_URL=... neoos-2   # /ai backend
 ```
 

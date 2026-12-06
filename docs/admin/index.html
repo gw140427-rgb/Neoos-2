@@ -129,7 +129,7 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
       <div class="code"><span>NEOOS_BACKEND_URL=https://내-서버-주소</span><button type="button" data-copy="NEOOS_BACKEND_URL=https://">복사</button></div>
       <div class="code"><span>NEOOS_API_TOKEN=긴-비밀-문자열</span><button type="button" data-copy="NEOOS_API_TOKEN=">복사</button></div>
       <p style="margin-top:12px">서버 쪽은 이 한 줄이면 켜져요 (도커가 있는 기기에서):</p>
-      <div class="code"><span>docker build -t neoos-2 . &amp;&amp; docker run -d --name neoos-api -p 8000:8000 -e NEOOS_API_TOKEN=긴-비밀-문자열 -v /var/run/docker.sock:/var/run/docker.sock neoos-2</span><button type="button" data-copy="docker build -t neoos-2 . && docker run -d --name neoos-api -p 8000:8000 -e NEOOS_API_TOKEN=긴-비밀-문자열 -v /var/run/docker.sock:/var/run/docker.sock neoos-2">복사</button></div>
+      <div class="code"><span>docker build -t neoos-2 . &amp;&amp; docker run -d --name neoos-api --network host -e NEOOS_API_TOKEN=&lt;토큰&gt; -v /var/run/docker.sock:/var/run/docker.sock neoos-2</span><button type="button" data-copy="docker build -t neoos-2 . && docker run -d --name neoos-api --network host -e NEOOS_API_TOKEN=&lt;토큰&gt; -v /var/run/docker.sock:/var/run/docker.sock neoos-2">복사</button></div>
       <div class="code"><span>python3 podroid_vps_server.py   # 도커가 이미 있는 폰/서버에서 바로</span><button type="button" data-copy="python3 podroid_vps_server.py">복사</button></div>
       <p style="margin-top:10px;font-size:.82rem">① 서버 켜기 → ② <b>/health</b> 가 <span class="mono">{"status":"ok"}</span> 인지 확인 → ③ 위 두 값을 Vercel에 넣고 재배포. 아래 <b>상태·목록 새로고침</b>이 초록이면 연결 끝이에요.</p>
     </div>
