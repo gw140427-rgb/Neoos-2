@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#05060c">
-<meta name="description" content="NeoOS 운영자 전용 관리자 페이지. 신고 확인과 사용자 정지 처리를 합니다.">
+<meta name="description" content="NeoOS">
 <meta name="robots" content="noindex,nofollow">
-<title>관리자 · NeoOS</title>
+<title>NeoOS</title>
 <style>
 :root{color-scheme:dark;--bg:#05060c;--panel:#0c1020;--line:#232a44;--text:#f2f5ff;--muted:#9aa6c6;--violet:#8b5cf6;--cyan:#22d3ee;--green:#4ade80;--amber:#fbbf24;--red:#f87171}
 *{box-sizing:border-box}
@@ -27,16 +27,18 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:12p
 .authuser[hidden]{display:none}
 .authban{font-size:.76rem;font-weight:700;color:#fca5a5;border:1px solid #7f1d1d;background:#2a0d0dcc;padding:6px 10px;border-radius:999px}
 .authban[hidden]{display:none}
-h1{font-size:1.5rem;margin:4px 0 4px;letter-spacing:-.02em}
+h1{font-size:1.5rem;margin:4px 0 6px;letter-spacing:-.02em}
 h2{font-size:1.05rem;margin:26px 0 10px}
-.sub{color:var(--muted);font-size:.88rem;margin:0 0 14px}
+p{color:var(--muted);font-size:.9rem;margin:0}
+a{color:#8fc7ee}
 .card{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:16px;margin-bottom:16px}
-.card p{margin:0;color:var(--muted);font-size:.9rem}
+.card b{color:var(--text)}
 table{width:100%;border-collapse:collapse;font-size:.84rem}
 th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top;word-break:break-word}
 th{color:var(--muted);font-size:.74rem;letter-spacing:.04em}
+.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:6px}
 .btn{font:inherit;font-size:.76rem;font-weight:700;color:var(--text);border:1px solid var(--line);background:#0a0e1b;border-radius:999px;padding:5px 10px;cursor:pointer;white-space:nowrap}
-.btn:hover{border-color:#3d4a70}
+.btn:hover:not(:disabled){border-color:#3d4a70}
 .btn:disabled{opacity:.4;cursor:not-allowed}
 .btn.danger{color:#fca5a5;border-color:#7f1d1d}
 .btn.good{color:#a7f3d0;border-color:#166534}
@@ -45,73 +47,113 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
 .pill{display:inline-block;font-size:.7rem;font-weight:800;border-radius:999px;padding:2px 8px;border:1px solid var(--line);color:var(--muted)}
 .pill.ban{color:#fca5a5;border-color:#7f1d1d}
 .pill.ok{color:#a7f3d0;border-color:#166534}
+.pill.warn{color:#fcd34d;border-color:#78350f}
 .empty{color:var(--muted);font-size:.86rem;padding:10px 2px}
+.host-meta{margin-top:12px;font-size:.82rem;color:var(--muted);line-height:1.7;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#0a0e1b}
+.host-meta b{color:var(--text)}
+.host-meta .row{display:block}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.76rem;color:#c7d3ee}
+.code{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#050b14;border:1px solid #203554;border-radius:10px;padding:9px 11px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.76rem;color:#9fe6cf;margin:8px 0;word-break:break-all}
+.code span{min-width:0}
+.code button{flex:0 0 auto;border:1px solid #2a4a6e;background:#0d1e31;color:#bcdcff;border-radius:8px;padding:4px 9px;font-size:.72rem;cursor:pointer}
+.diag{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.diag li{font-size:.84rem;color:#c9d6ee;line-height:1.6}
+.diag b{color:#fff}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <div class="page">
   <header class="top">
-    <a class="brand" href="/">
+    <a class="brand" href="/" id="brand">
       <span class="logo" aria-hidden="true">N</span>
-      <span><b>NeoOS</b><small>ADMIN</small></span>
+      <span><b>NeoOS</b><small>CLOUD</small></span>
     </a>
     <div class="headright">
-      <div class="authbar" data-neo-auth hidden>
-        <span class="authuser" data-neo-auth-user hidden></span>
-        <span class="authban" data-neo-auth-banned hidden>이용이 정지된 계정이에요</span>
-        <button type="button" class="authbtn" data-neo-auth-login>GitHub로 로그인</button>
-        <button type="button" class="authbtn" data-neo-auth-logout hidden>로그아웃</button>
-      </div>
       <a class="back" href="/">← 홈으로</a>
     </div>
   </header>
 
-  <h1>🛠 관리자</h1>
-  <p class="sub">신고 확인과 사용자 정지 처리는 운영자 계정으로 로그인했을 때만 열립니다. 관리자 여부는 DB의 <b>admins</b> 테이블로 정해집니다.</p>
+  <!-- 기본 화면: 아무것도 없는 페이지 -->
+  <section class="card" id="notFound">
+    <h1>페이지를 찾을 수 없어요</h1>
+    <p>주소가 바뀌었거나 없어진 페이지예요. <a href="/">홈으로 돌아가기</a></p>
+  </section>
 
-  <section class="card" id="adminOff">
-    <p><b>아직 로그인 연동 전이에요.</b> Supabase 프로젝트를 만들고 <b>docs/auth.js</b>에 값을 채우면 아래 기능이 활성화됩니다. 지금 버튼은 미리보기(비활성) 상태입니다.</p>
-    <h2>신고 목록</h2>
-    <div class="actions">
-      <button type="button" class="btn" disabled>확인</button>
-      <button type="button" class="btn good" disabled>조치 완료</button>
-      <button type="button" class="btn" disabled>반려</button>
+  <!-- 숨겨진 제스처(?unlock=1 또는 로고 5회 연타)로만 열리는 로그인 -->
+  <div id="unlockLogin" hidden>
+    <div class="card">
+      <p style="margin-bottom:10px">계속하려면 로그인해 주세요.</p>
+      <div class="authbar" data-neo-auth hidden>
+        <span class="authuser" data-neo-auth-user hidden></span>
+        <span class="authban" data-neo-auth-banned hidden></span>
+        <button type="button" class="authbtn" data-neo-auth-login>GitHub로 로그인</button>
+        <button type="button" class="authbtn" data-neo-auth-logout hidden>로그아웃</button>
+      </div>
     </div>
-    <h2>사용자 정지</h2>
-    <div class="actions">
-      <select class="days" disabled><option>7일</option></select>
-      <button type="button" class="btn danger" disabled>기간 정지</button>
-      <button type="button" class="btn danger" disabled>영구밴</button>
-      <button type="button" class="btn" disabled>해제</button>
-    </div>
-  </section>
-
-  <section class="card" id="adminNeedLogin" hidden>
-    <p>먼저 위쪽 <b>GitHub로 로그인</b> 버튼이나 <b>이메일로 로그인</b>으로 운영자 계정에 로그인해 주세요.</p>
-  </section>
-
-  <section class="card" id="adminDenied" hidden>
-    <p>이 계정은 관리자가 아니에요. 운영자 계정을 <b>admins</b> 테이블에 등록해야 열립니다 (등록 방법은 supabase/README.md 참고).</p>
-  </section>
+  </div>
 
   <main id="adminMain" hidden>
+    <div class="actions" style="justify-content:space-between;margin-bottom:6px">
+      <h1 style="margin:0">NeoOS 운영</h1>
+      <div class="authbar" data-neo-auth hidden>
+        <span class="authuser" data-neo-auth-user hidden></span>
+        <button type="button" class="authbtn" data-neo-auth-logout hidden>로그아웃</button>
+      </div>
+    </div>
+
+    <h2>🖥️ 호스팅 관리 <span class="pill" id="hostBadge">확인 전</span></h2>
+    <div class="card">
+      <p>서버 상태(<b>/api/health</b>)와 서버 목록(<b>/api/instances</b>)을 여기서 바로 확인하고 중지·연장·정리할 수 있어요. 모든 조작은 사이트 게이트웨이를 지나며, 게이트웨이가 로그인을 확인한 뒤 서버 토큰으로 실제 서버에 전달합니다. 지울 수 없게 막아 둔 서버는 서버가 직접 거부해요.</p>
+      <div class="actions" style="margin-top:10px">
+        <button type="button" class="btn good" id="hostRefresh">🔄 상태·목록 새로고침</button>
+        <button type="button" class="btn danger" id="hostCleanup">🧹 지난 서버 일괄 정리</button>
+      </div>
+      <div class="host-meta" id="hostHealth">아직 확인하지 않았어요. <b>상태·목록 새로고침</b>을 눌러 주세요.</div>
+      <div class="empty" id="hostEmpty" hidden></div>
+      <div class="tablewrap">
+        <table id="hostTable" hidden>
+          <thead><tr><th>서버</th><th>상태</th><th>리눅스</th><th>포트</th><th>남은 시간</th><th>동작</th></tr></thead>
+          <tbody id="hostBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <h2>🔌 백엔드 연결 진단</h2>
+    <div class="card">
+      <p>사이트와 실제 서버를 잇는 값은 <b>딱 두 개</b>예요. Vercel 프로젝트 → Settings → Environment Variables 에 넣고 재배포하면 끝이에요.</p>
+      <ul class="diag">
+        <li><b>NEOOS_BACKEND_URL</b> — 서버 주소(끝에 /api 없이). 예: <span class="mono">https://neo.example.com</span> 또는 <span class="mono">http://192.168.0.10:8000</span></li>
+        <li><b>NEOOS_API_TOKEN</b> — 서버와 사이트가 같이 쓰는 긴 비밀 문자열</li>
+      </ul>
+      <div class="code"><span>NEOOS_BACKEND_URL=https://내-서버-주소</span><button type="button" data-copy="NEOOS_BACKEND_URL=https://">복사</button></div>
+      <div class="code"><span>NEOOS_API_TOKEN=긴-비밀-문자열</span><button type="button" data-copy="NEOOS_API_TOKEN=">복사</button></div>
+      <p style="margin-top:12px">서버 쪽은 이 한 줄이면 켜져요 (도커가 있는 기기에서):</p>
+      <div class="code"><span>docker build -t neoos-2 . &amp;&amp; docker run -d --name neoos-api -p 8000:8000 -e NEOOS_API_TOKEN=긴-비밀-문자열 -v /var/run/docker.sock:/var/run/docker.sock neoos-2</span><button type="button" data-copy="docker build -t neoos-2 . && docker run -d --name neoos-api -p 8000:8000 -e NEOOS_API_TOKEN=긴-비밀-문자열 -v /var/run/docker.sock:/var/run/docker.sock neoos-2">복사</button></div>
+      <div class="code"><span>python3 podroid_vps_server.py   # 도커가 이미 있는 폰/서버에서 바로</span><button type="button" data-copy="python3 podroid_vps_server.py">복사</button></div>
+      <p style="margin-top:10px;font-size:.82rem">① 서버 켜기 → ② <b>/health</b> 가 <span class="mono">{"status":"ok"}</span> 인지 확인 → ③ 위 두 값을 Vercel에 넣고 재배포. 아래 <b>상태·목록 새로고침</b>이 초록이면 연결 끝이에요.</p>
+    </div>
+
     <h2>🚨 신고 목록</h2>
     <div class="card">
       <div class="empty" id="reportsEmpty">불러오는 중…</div>
-      <table id="reportsTable" hidden>
-        <thead><tr><th>접수</th><th>대상</th><th>사유</th><th>상세</th><th>상태</th><th>처리</th></tr></thead>
-        <tbody id="reportsBody"></tbody>
-      </table>
+      <div class="tablewrap">
+        <table id="reportsTable" hidden>
+          <thead><tr><th>접수</th><th>대상</th><th>사유</th><th>상세</th><th>상태</th><th>처리</th></tr></thead>
+          <tbody id="reportsBody"></tbody>
+        </table>
+      </div>
     </div>
 
     <h2>👥 사용자 목록</h2>
     <div class="card">
       <div class="empty" id="usersEmpty">불러오는 중…</div>
-      <table id="usersTable" hidden>
-        <thead><tr><th>이메일</th><th>닉네임</th><th>가입</th><th>상태</th><th>조치</th></tr></thead>
-        <tbody id="usersBody"></tbody>
-      </table>
+      <div class="tablewrap">
+        <table id="usersTable" hidden>
+          <thead><tr><th>이메일</th><th>닉네임</th><th>가입</th><th>상태</th><th>조치</th></tr></thead>
+          <tbody id="usersBody"></tbody>
+        </table>
+      </div>
     </div>
   </main>
 </div>
@@ -121,15 +163,18 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
 (function () {
   'use strict';
 
-  var off = document.getElementById('adminOff');
-  var needLogin = document.getElementById('adminNeedLogin');
-  var denied = document.getElementById('adminDenied');
+  var notFound = document.getElementById('notFound');
+  var unlockLogin = document.getElementById('unlockLogin');
   var main = document.getElementById('adminMain');
   var client = null;
-  var loaded = false;
+  var loadedUserId = null;
+  var hostUserId = null;
 
-  function show(el) {
-    [off, needLogin, denied, main].forEach(function (x) { x.hidden = x !== el; });
+  function show(view) {
+    [notFound, unlockLogin, main].forEach(function (el) {
+      if (!el) return;
+      el.hidden = el !== view;
+    });
   }
 
   function esc(s) {
@@ -140,6 +185,35 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
 
   function day(iso) { return iso ? String(iso).slice(0, 10) : '-'; }
 
+  /* ---------- 숨겨진 잠금 해제: ?unlock=1 또는 로고 5회 연타 ---------- */
+  var unlocked = false;
+  function unlockedByUrl() {
+    try {
+      return /(?:^|[?&])unlock=1(?:&|$)/.test(window.location.search || '');
+    } catch (e) { return false; }
+  }
+  function unlock() {
+    if (unlocked) return;
+    unlocked = true;
+    if (!main || main.hidden) show(unlockLogin);
+  }
+  if (unlockedByUrl()) unlock();
+  var brandTaps = 0;
+  var brandTimer = null;
+  var brand = document.getElementById('brand');
+  if (brand) {
+    brand.addEventListener('click', function () {
+      brandTaps += 1;
+      clearTimeout(brandTimer);
+      brandTimer = setTimeout(function () { brandTaps = 0; }, 2000);
+      if (brandTaps >= 5) {
+        brandTaps = 0;
+        unlock();
+      }
+    });
+  }
+
+  /* ---------- 신고 / 사용자 정지 (기존 기능 유지) ---------- */
   var REASONS = { abuse: '남용·스팸', hate: '욕설·혐오', illegal: '불법 사용 시도', etc: '기타' };
   var STATUSES = { pending: '대기', reviewed: '확인', actioned: '조치 완료', dismissed: '반려' };
 
@@ -155,13 +229,14 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
     var empty = document.getElementById('reportsEmpty');
     var table = document.getElementById('reportsTable');
     var body = document.getElementById('reportsBody');
+    if (!client) return;
     client.from('reports')
       .select('id,target_label,reason,detail,status,created_at')
       .order('created_at', { ascending: false })
       .limit(100)
       .then(function (res) {
         var rows = (res && res.data) || [];
-        if (!rows.length) { empty.textContent = '접수된 신고가 없어요.'; table.hidden = true; return; }
+        if (!rows.length) { empty.textContent = '접수된 신고가 없어요.'; empty.hidden = false; table.hidden = true; return; }
         empty.hidden = true;
         table.hidden = false;
         body.innerHTML = rows.map(function (r) {
@@ -177,20 +252,21 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
               '<button type="button" class="btn" data-report="' + esc(r.id) + '" data-status="dismissed">반려</button>' +
             '</div></td></tr>';
         }).join('');
-      }, function () { empty.textContent = '신고 목록을 불러오지 못했어요.'; });
+      }, function () { empty.hidden = false; empty.textContent = '신고 목록을 불러오지 못했어요.'; });
   }
 
   function loadUsers() {
     var empty = document.getElementById('usersEmpty');
     var table = document.getElementById('usersTable');
     var body = document.getElementById('usersBody');
+    if (!client) return;
     client.from('profiles')
       .select('id,email,nickname,created_at,banned_until,banned_forever')
       .order('created_at', { ascending: false })
       .limit(200)
       .then(function (res) {
         var rows = (res && res.data) || [];
-        if (!rows.length) { empty.textContent = '가입한 사용자가 없어요.'; table.hidden = true; return; }
+        if (!rows.length) { empty.textContent = '가입한 사용자가 없어요.'; empty.hidden = false; table.hidden = true; return; }
         empty.hidden = true;
         table.hidden = false;
         body.innerHTML = rows.map(function (p) {
@@ -209,16 +285,295 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
               '<button type="button" class="btn" data-unban="' + esc(p.id) + '">해제</button>' +
             '</div></td></tr>';
         }).join('');
-      }, function () { empty.textContent = '사용자 목록을 불러오지 못했어요.'; });
+      }, function () { empty.hidden = false; empty.textContent = '사용자 목록을 불러오지 못했어요.'; });
   }
 
   function updateProfile(id, patch) {
+    if (!client) return;
     client.from('profiles').update(patch).eq('id', id).then(function () { loadUsers(); });
   }
 
+  /* ---------- 호스팅 관리 ---------- */
+  var HOST_API = { health: '/api/health', instances: '/api/instances' };
+  var hostState = { instances: [], busy: false };
+
+  function hostEl(id) { return document.getElementById(id); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function stamp(value) {
+    var number = Number(value);
+    if (!number || !isFinite(number)) return '—';
+    var date = new Date(number > 1e12 ? number : number * 1000);
+    if (isNaN(date.getTime())) return '—';
+    return (date.getMonth() + 1) + '/' + pad(date.getDate()) + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+  }
+
+  function ttlLeft(inst) {
+    var deadline = Number(inst && inst.expires_at);
+    if (!deadline || !isFinite(deadline)) return null;
+    var ms = deadline > 1e12 ? deadline : deadline * 1000;
+    return Math.max(0, Math.round((ms - Date.now()) / 1000));
+  }
+
+  function ttlText(inst) {
+    var left = ttlLeft(inst);
+    if (left === null) return '정보 없음';
+    if (left <= 0) return '정리 대상 · ' + stamp(inst.expires_at);
+    var minutes = Math.floor(left / 60);
+    return (minutes > 0 ? minutes + '분 남음' : left + '초 남음') + ' · ' + stamp(inst.expires_at);
+  }
+
+  function hostBadge(text, cls) {
+    var badge = hostEl('hostBadge');
+    if (!badge) return;
+    badge.textContent = text;
+    badge.className = 'pill' + (cls ? ' ' + cls : '');
+  }
+
+  function hostMessage(text) {
+    var empty = hostEl('hostEmpty');
+    var table = hostEl('hostTable');
+    if (empty) {
+      empty.hidden = !text;
+      empty.textContent = text || '';
+    }
+    if (table) table.hidden = Boolean(text) || !hostState.instances.length;
+  }
+
+  function apiCall(path, options) {
+    var opts = options || {};
+    return (window.NeoAuth && NeoAuth.getAccessToken ? NeoAuth.getAccessToken() : Promise.resolve(null))
+      .catch(function () { return null; })
+      .then(function (token) {
+        var headers = { Accept: 'application/json' };
+        if (token) headers.Authorization = 'Bearer ' + token;
+        var body;
+        if (opts.body) {
+          headers['Content-Type'] = 'application/json';
+          body = JSON.stringify(opts.body);
+        }
+        return fetch(path, { method: opts.method || 'GET', headers: headers, body: body, redirect: 'error' });
+      })
+      .then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (data) {
+          return { ok: response.ok, status: response.status, data: data || {} };
+        });
+      })
+      .catch(function (err) {
+        return { ok: false, status: 0, data: {}, error: String((err && err.message) || err) };
+      });
+  }
+
+  function renderHealth(result, listResult) {
+    var box = hostEl('hostHealth');
+    if (!box) return;
+    var rows = [];
+    if (result.status === 0) {
+      rows.push('<span class="row">❌ <b>/api/health</b> 응답 없음 — ' + esc(result.error || '네트워크 오류') + '</span>');
+    } else if (!result.ok) {
+      rows.push('<span class="row">❌ <b>/api/health</b> HTTP ' + esc(result.status) + ' ' + esc(result.data.message || result.data.error || '') + '</span>');
+    } else {
+      var data = result.data;
+      var backend = data.backend || {};
+      var backendText = backend.configured ? (backend.reachable ? '응답함' : '응답 없음') : '주소 미설정';
+      rows.push(
+        '<span class="row">✅ <b>/api/health</b> · AI 키 ' + (data.configured ? '설정됨' : '없음') +
+        ' · 제공자 <b>' + esc(data.provider || '—') + '</b> · 모델 <b>' + esc(data.model || '—') + '</b>' +
+        ' · 쿼터 엔진 ' + esc(data.quota_engine || '—') + '</span>'
+      );
+      rows.push('<span class="row">서버 쪽 백엔드: <b>' + esc(backendText) + '</b> · 확인 ' + esc(stamp(Date.now())) + '</span>');
+    }
+    if (listResult) {
+      if (listResult.status === 401) rows.push('<span class="row">🔒 서버 목록: 로그인 세션이 없어 거절됐어요 (401).</span>');
+      else if (listResult.status === 0) rows.push('<span class="row">❌ 서버 목록: 네트워크 오류</span>');
+      else if (listResult.data && listResult.data.error === 'backend_not_configured') rows.push('<span class="row">🟡 서버 목록: <b>NEOOS_BACKEND_URL</b> 이 없거나 서버가 꺼져 있어요. 아래 연결 진단을 보고 두 값을 넣어 주세요.</span>');
+      else if (listResult.data && listResult.data.error === 'account_banned') rows.push('<span class="row">🚫 이 계정은 정지 상태라 서버를 조작할 수 없어요.</span>');
+      else if (!listResult.ok) rows.push('<span class="row">❌ 서버 목록: HTTP ' + esc(listResult.status) + ' ' + esc(listResult.data.message || listResult.data.error || '') + '</span>');
+    }
+    box.innerHTML = rows.join('');
+  }
+
+  function renderHostList(result) {
+    var body = hostEl('hostBody');
+    var table = hostEl('hostTable');
+    hostState.instances = [];
+    if (!body || !table) return;
+    body.innerHTML = '';
+
+    if (result.status === 401) {
+      hostBadge('로그인 필요', 'warn');
+      hostMessage('로그인 세션이 없거나 만료됐어요. 다시 로그인한 뒤 새로고침해 주세요.');
+      return;
+    }
+    if (result.status === 0) {
+      hostBadge('오프라인', 'ban');
+      hostMessage('사이트 API에 연결하지 못했어요 (네트워크 오류: ' + (result.error || '알 수 없음') + ').');
+      return;
+    }
+    var data = result.data || {};
+    if (data.error === 'backend_not_configured') {
+      hostBadge('서버 미연결', 'warn');
+      hostMessage('서버 주소가 아직 연결되지 않았어요 (NEOOS_BACKEND_URL 미설정 또는 서버 오프라인). 아래 연결 진단대로 두 값을 넣으면 이 목록에 서버가 나타납니다.');
+      return;
+    }
+    if (!result.ok) {
+      hostBadge('오류 ' + result.status, 'ban');
+      hostMessage('서버 목록을 불러오지 못했어요: ' + (data.message || data.error || ('HTTP ' + result.status)));
+      return;
+    }
+    var instances = Array.isArray(data.instances) ? data.instances.filter(function (i) { return i && typeof i === 'object'; }) : [];
+    hostState.instances = instances;
+    var guests = instances.filter(function (i) { return i.managed === 'guest'; }).length;
+    var capacity = data.capacity || {};
+    hostBadge('사용 중 ' + guests + ' / ' + (capacity.max || 4), 'ok');
+    if (!instances.length) {
+      hostMessage('서버에 인스턴스가 없어요.');
+      return;
+    }
+    hostMessage('');
+    table.hidden = false;
+    body.innerHTML = instances.map(function (inst) {
+      var left = ttlLeft(inst);
+      var expired = left !== null && left <= 0;
+      var stateCls = inst.state === 'running' ? 'ok' : (inst.state === 'stopped' ? 'warn' : '');
+      var actions =
+        '<button type="button" class="btn" data-host-stop="' + esc(inst.id) + '"' + (inst.protected || inst.state === 'stopped' ? ' disabled' : '') + '>중지</button>' +
+        '<button type="button" class="btn" data-host-extend="' + esc(inst.id) + '"' + (inst.protected ? ' disabled' : '') + '>연장</button>' +
+        '<button type="button" class="btn danger" data-host-delete="' + esc(inst.id) + '"' + (inst.protected ? ' disabled' : '') + '>정리</button>';
+      return '<tr>' +
+        '<td><b>' + esc(inst.name || inst.id) + '</b><br><span class="mono">' + esc(inst.id) + '</span>' +
+          (inst.protected ? ' <span class="pill ban">보호</span>' : '') + '</td>' +
+        '<td><span class="pill ' + stateCls + '">' + esc(inst.state || 'unknown') + '</span>' +
+          (expired ? ' <span class="pill ban">지난 서버</span>' : '') + '</td>' +
+        '<td>' + esc(inst.os || '—') + '<br><span class="mono">' + esc(inst.spec || '') + '</span></td>' +
+        '<td class="mono">' + esc(String(inst.ports || '—').replace(/->/g, '→')) + '</td>' +
+        '<td class="mono">' + esc(ttlText(inst)) + '</td>' +
+        '<td><div class="actions">' + actions + '</div></td></tr>';
+    }).join('');
+  }
+
+  function loadHost() {
+    if (hostState.busy) return;
+    hostState.busy = true;
+    var healthBox = hostEl('hostHealth');
+    if (healthBox) healthBox.textContent = '확인 중…';
+    Promise.all([apiCall(HOST_API.health), apiCall(HOST_API.instances)]).then(function (results) {
+      hostState.busy = false;
+      renderHealth(results[0], results[1]);
+      renderHostList(results[1]);
+    }).catch(function () {
+      hostState.busy = false;
+      hostBadge('오류', 'ban');
+      hostMessage('상태를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+    });
+  }
+
+  function findHost(id) {
+    for (var i = 0; i < hostState.instances.length; i += 1) {
+      if (hostState.instances[i] && hostState.instances[i].id === id) return hostState.instances[i];
+    }
+    return null;
+  }
+
+  function hostFeedback(result, okText, failText) {
+    if (result.ok) {
+      window.alert(okText);
+      loadHost();
+      return;
+    }
+    var data = result.data || {};
+    var message = data.message || data.error || ('HTTP ' + result.status);
+    if (data.error === 'protected_container') message = '보호된 서버라 서버가 거부했어요.';
+    if (data.error === 'account_banned') message = '정지된 계정이라 서버가 거부했어요.';
+    window.alert(failText + ' ' + message);
+  }
+
+  function hostStop(id) {
+    var inst = findHost(id);
+    var label = inst ? (inst.name || inst.id) : id;
+    if (!window.confirm(label + ' 서버를 중지할까요?')) return;
+    apiCall(HOST_API.instances + '/' + encodeURIComponent(id) + '/stop', { method: 'POST' })
+      .then(function (result) { hostFeedback(result, label + ' 중지 요청을 보냈어요.', '중지하지 못했어요.'); });
+  }
+
+  function hostDelete(id) {
+    var inst = findHost(id);
+    var label = inst ? (inst.name || inst.id) : id;
+    if (!window.confirm('[영구 삭제]\n\n' + label + ' 서버를 정리할까요?\n서버 안의 데이터도 함께 사라집니다.')) return;
+    apiCall(HOST_API.instances + '/' + encodeURIComponent(id), { method: 'DELETE' })
+      .then(function (result) { hostFeedback(result, label + ' 정리했어요.', '정리하지 못했어요.'); });
+  }
+
+  function hostExtend(id) {
+    var inst = findHost(id);
+    var label = inst ? (inst.name || inst.id) : id;
+    apiCall(HOST_API.instances + '/' + encodeURIComponent(id) + '/extend', { method: 'POST', body: { ttl_seconds: 1800 } })
+      .then(function (result) {
+        if (result.ok) { window.alert(label + ' 만료를 30분 연장했어요.'); loadHost(); return; }
+        if (result.status === 404 || result.status === 405 || result.status === 501) {
+          window.alert('이 서버는 연장 기능을 지원하지 않아요. podroid_vps_server.py를 최신 버전으로 올리면 여기서 바로 연장됩니다.');
+          return;
+        }
+        hostFeedback(result, label + ' 만료를 30분 연장했어요.', '연장하지 못했어요.');
+      });
+  }
+
+  function hostCleanup() {
+    var expired = hostState.instances.filter(function (i) {
+      if (!i || i.protected) return false;
+      var left = ttlLeft(i);
+      return left !== null && left <= 0;
+    });
+    if (!expired.length) {
+      window.alert('지난 서버가 없어요.');
+      return;
+    }
+    var names = expired.map(function (i) { return i.name || i.id; }).join(', ');
+    if (!window.confirm('[지난 서버 정리]\n\n' + expired.length + '대를 정리할까요?\n' + names + '\n\n되돌릴 수 없습니다.')) return;
+    apiCall(HOST_API.instances + '/cleanup', { method: 'POST', body: {} }).then(function (result) {
+      if (result.ok) {
+        var removed = (result.data && result.data.removed) || [];
+        window.alert('정리 완료 · ' + removed.length + '대를 삭제했어요.');
+        loadHost();
+        return;
+      }
+      if (result.status !== 404 && result.status !== 405) {
+        hostFeedback(result, '', '정리하지 못했어요.');
+        return;
+      }
+      // 한 번에 정리를 지원하지 않는 서버면 하나씩 지운다.
+      var done = 0;
+      var failed = 0;
+      var chain = Promise.resolve();
+      expired.forEach(function (inst) {
+        chain = chain.then(function () {
+          return apiCall(HOST_API.instances + '/' + encodeURIComponent(inst.id), { method: 'DELETE' }).then(function (res) {
+            if (res.ok) done += 1; else failed += 1;
+          });
+        });
+      });
+      chain.then(function () {
+        window.alert('정리 완료 · 삭제 ' + done + '대' + (failed ? ' · 실패 ' + failed + '대' : ''));
+        loadHost();
+      });
+    });
+  }
+
+  /* ---------- 공통 클릭 처리 ---------- */
   document.addEventListener('click', function (e) {
     var t = e.target;
-    if (!client || !t || !t.getAttribute) return;
+    if (!t || !t.getAttribute) return;
+    var copyValue = t.getAttribute('data-copy');
+    if (copyValue !== null && copyValue !== undefined) {
+      var text = copyValue;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(function () { window.prompt('아래 내용을 복사해 주세요', text); });
+      } else {
+        window.prompt('아래 내용을 복사해 주세요', text);
+      }
+      return;
+    }
+    if (!client) return;
     var reportId = t.getAttribute('data-report');
     if (reportId) {
       client.from('reports').update({ status: t.getAttribute('data-status') })
@@ -235,22 +590,51 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
     var foreverId = t.getAttribute('data-forever');
     if (foreverId) { updateProfile(foreverId, { banned_forever: true }); return; }
     var unbanId = t.getAttribute('data-unban');
-    if (unbanId) { updateProfile(unbanId, { banned_until: null, banned_forever: false }); }
+    if (unbanId) { updateProfile(unbanId, { banned_until: null, banned_forever: false }); return; }
+    var stopId = t.getAttribute('data-host-stop');
+    if (stopId) { hostStop(stopId); return; }
+    var deleteId = t.getAttribute('data-host-delete');
+    if (deleteId) { hostDelete(deleteId); return; }
+    var extendId = t.getAttribute('data-host-extend');
+    if (extendId) { hostExtend(extendId); return; }
   });
 
-  if (!window.NeoAuth || !window.NeoAuth.configured) { show(off); return; }
-  show(needLogin);
+  var hostRefreshBtn = hostEl('hostRefresh');
+  if (hostRefreshBtn) hostRefreshBtn.addEventListener('click', loadHost);
+  var hostCleanupBtn = hostEl('hostCleanup');
+  if (hostCleanupBtn) hostCleanupBtn.addEventListener('click', hostCleanup);
+
+  /* ---------- 인증 ---------- */
+  if (!window.NeoAuth || !window.NeoAuth.configured) { show(notFound); return; }
 
   window.NeoAuth.onAuthChange(function (session) {
-    if (!session || !session.user) { show(needLogin); loaded = false; return; }
+    if (!session || !session.user) {
+      loadedUserId = null;
+      hostUserId = null;
+      show(unlocked ? unlockLogin : notFound);
+      return;
+    }
+    if (window.NeoAuth.isBanned && window.NeoAuth.isBanned()) {
+      show(notFound);
+      return;
+    }
     client = window.NeoAuth.getClient();
-    if (!client) { show(needLogin); return; }
-    client.from('admins').select('user_id').eq('user_id', session.user.id).maybeSingle()
+    if (!client) { show(notFound); return; }
+    var userId = session.user.id;
+    client.from('admins').select('user_id').eq('user_id', userId).maybeSingle()
       .then(function (res) {
-        if (!res || !res.data) { show(denied); return; }
+        if (!res || !res.data) { show(notFound); return; }
         show(main);
-        if (!loaded) { loaded = true; loadReports(); loadUsers(); }
-      }, function () { show(denied); });
+        if (loadedUserId !== userId) {
+          loadedUserId = userId;
+          loadReports();
+          loadUsers();
+        }
+        if (hostUserId !== userId) {
+          hostUserId = userId;
+          loadHost();
+        }
+      }, function () { show(notFound); });
   });
 })();
 </script>

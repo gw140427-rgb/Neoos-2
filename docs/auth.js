@@ -31,6 +31,8 @@
   var session = null;
   var listeners = [];
   var emailOpen = {}; // box별 이메일 폼 열림 상태
+  var banCheckedFor = null; // 같은 사용자에게 밴 조회를 반복하지 않는다
+  var pendingBan = null;    // 마지막으로 확인한 프로필
 
   function notify() {
     listeners.forEach(function (fn) {
@@ -53,6 +55,35 @@
       emailInput: box.querySelector('[data-neo-auth-email-input]'),
       emailMsg: box.querySelector('[data-neo-auth-email-msg]')
     };
+  }
+
+  /* 로그인 후 돌아올 주소는 항상 같은 출처의 현재 경로만 쓴다(오픈 리다이렉트 방지). */
+  function redirectTarget() {
+    return window.location.origin + window.location.pathname;
+  }
+
+  /* OAuth/매직링크가 주소에 남긴 토큰·코드를 읽은 뒤 주소창에서 지운다. */
+  function scrubUrl() {
+    try {
+      var hash = window.location.hash || '';
+      var search = window.location.search || '';
+      var sensitive = /(access_token|refresh_token|provider_token|provider_refresh_token|code|token_hash|error_description|error)=/i;
+      var cleanSearch = '';
+      if (search && sensitive.test(search)) {
+        var keep = [];
+        search.replace(/^\?/, '').split('&').forEach(function (pair) {
+          if (!pair) return;
+          var key = pair.split('=')[0];
+          if (/^(unlock|lang)$/.test(key)) keep.push(pair);
+        });
+        cleanSearch = keep.length ? '?' + keep.join('&') : '';
+      } else {
+        cleanSearch = search;
+      }
+      if ((hash && sensitive.test(hash)) || cleanSearch !== search) {
+        window.history.replaceState(null, '', window.location.pathname + cleanSearch);
+      }
+    } catch (e) { /* 주소 정리는 실패해도 로그인을 막지 않는다 */ }
   }
 
   function displayName(user) {
@@ -96,9 +127,9 @@
     form.setAttribute('data-neo-auth-email-form', '');
     form.hidden = true;
     form.innerHTML =
-      '<input type="email" required autocomplete="email" placeholder="이메일 주소" data-neo-auth-email-input>' +
-      '<button type="submit" class="authbtn">로그인 링크 받기</button>' +
-      '<span class="neoauth-mailmsg" data-neo-auth-email-msg hidden></span>';
+      '<input type="email" required autocomplete="email" inputmode="email" placeholder="이메일 주소 (예: me@gmail.com)" data-neo-auth-email-input>' +
+      '<button type="submit" class="authbtn" data-neo-auth-email-send>로그인 링크 받기</button>' +
+      '<span class="neoauth-mailmsg" role="status" aria-live="polite" data-neo-auth-email-msg hidden></span>';
 
     var logout = box.querySelector('[data-neo-auth-logout]');
     if (logout) {
@@ -121,17 +152,29 @@
       ev.preventDefault();
       var input = form.querySelector('[data-neo-auth-email-input]');
       var msg = form.querySelector('[data-neo-auth-email-msg]');
-      var email = input ? input.value.trim() : '';
-      if (!email) return;
+      var send = form.querySelector('[data-neo-auth-email-send]');
+      var email = input ? input.value.trim().replace(/\s+/g, '') : '';
+      if (!msg) return;
+      msg.hidden = false;
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) {
+        msg.textContent = '이메일 주소를 다시 확인해 주세요. 예: me@gmail.com';
+        if (input) input.focus();
+        return;
+      }
+      if (send && send.disabled) return; // 두 번 누르면 발송 제한에 걸리니 막는다
+      if (send) { send.disabled = true; send.textContent = '보내는 중…'; }
+      msg.textContent = email + ' 로 보내는 중이에요…';
       signInWithEmail(email).then(function (res) {
-        if (!msg) return;
-        msg.hidden = false;
+        if (send) { send.disabled = false; send.textContent = '로그인 링크 받기'; }
         if (res && res.error) {
-          msg.textContent = '전송 실패: ' + (res.error.message || '다시 시도해 주세요');
-        } else {
-          msg.textContent = '로그인 링크를 메일로 보냈어요. 메일에서 링크를 눌러 주세요.';
-          if (input) input.value = '';
+          msg.textContent = emailErrorText(res.error, email);
+          return;
         }
+        msg.textContent = email + ' 로 로그인 링크를 보냈어요. 메일함(스팸함도)에서 링크를 눌러 주세요.';
+        if (input) input.value = '';
+      }).catch(function () {
+        if (send) { send.disabled = false; send.textContent = '로그인 링크 받기'; }
+        msg.textContent = '메일을 보내지 못했어요. 인터넷 연결을 확인하고 잠시 뒤 다시 시도해 주세요.';
       });
     });
   }
@@ -148,38 +191,68 @@
         p.user.hidden = !user;
         p.user.textContent = user ? displayName(user) : '';
       }
-      if (p.banned) p.banned.hidden = true; // 밴 여부는 checkBan()이 따로 켠다
+      if (p.banned) {
+        // 정지가 풀렸는데 예전 문구가 남지 않도록 매번 다시 계산한다.
+        var bannedNow = user && isBannedNow(pendingBan);
+        p.banned.hidden = !bannedNow;
+        if (bannedNow) {
+          p.banned.textContent = pendingBan && pendingBan.banned_until && !pendingBan.banned_forever
+            ? '이용이 정지된 계정이에요 (' + String(pendingBan.banned_until).slice(0, 10) + '까지)'
+            : '이용이 정지된 계정이에요';
+        }
+      }
+      // 세션 확인이 끝난 뒤에만 로그인 영역을 보여 준다(로그인 버튼 깜빡임 방지).
+      box.hidden = false;
     });
     if (session && session.user) checkBan(session.user);
+    else { pendingBan = null; banCheckedFor = null; }
     notify();
   }
 
   function checkBan(user) {
-    if (!client) return;
+    if (!client || !user) return;
+    if (banCheckedFor === user.id) return;
+    banCheckedFor = user.id;
     client.from('profiles')
       .select('banned_until,banned_forever')
       .eq('id', user.id)
       .maybeSingle()
       .then(function (res) {
-        if (!isBannedNow(res && res.data)) return;
-        boxes().forEach(function (box) {
-          var p = parts(box);
-          if (p.banned) {
-            p.banned.hidden = false;
-            if (res.data.banned_until && !res.data.banned_forever) {
-              p.banned.textContent = '이용이 정지된 계정이에요 (' +
-                String(res.data.banned_until).slice(0, 10) + '까지)';
-            }
-          }
-        });
-      }, function () { /* 프로필 조회 실패는 조용히 무시 (채팅 자체는 계속 쓸 수 있게) */ });
+        pendingBan = (res && res.data) || null;
+        render();
+      }, function () {
+        // 프로필 조회 실패는 조용히 무시하고 다음 로그인 때 다시 시도한다.
+        banCheckedFor = null;
+      });
+  }
+
+  /* 발송 실패 메시지를 그대로 보여 주면 영어·코드라서 알아보기 어렵다. */
+  function emailErrorText(error, email) {
+    var raw = String((error && (error.message || error.error_description || error.msg)) || '');
+    var lower = raw.toLowerCase();
+    if (lower.indexOf('rate limit') >= 0 || lower.indexOf('too many') >= 0) {
+      return '메일을 너무 자주 보냈어요. 잠시(보통 몇 분) 기다렸다가 다시 시도해 주세요.';
+    }
+    if (lower.indexOf('invalid') >= 0 && lower.indexOf('email') >= 0) {
+      return '이 이메일 주소로는 보낼 수 없어요. 주소를 다시 확인해 주세요.';
+    }
+    if (lower.indexOf('signup') >= 0 && lower.indexOf('disabled') >= 0) {
+      return '이 사이트에서는 이메일 가입이 잠시 닫혀 있어요. GitHub 로그인을 써 주세요.';
+    }
+    if (lower.indexOf('already registered') >= 0) {
+      return '이미 가입된 이메일이에요. 로그인 링크를 다시 받아 주세요.';
+    }
+    if (lower.indexOf('network') >= 0 || lower.indexOf('fetch') >= 0) {
+      return '인터넷 연결이 불안정해요. 잠시 뒤 다시 시도해 주세요.';
+    }
+    return '메일을 보내지 못했어요' + (raw ? ' (' + raw + ')' : '') + '. 잠시 뒤 다시 시도해 주세요.';
   }
 
   function signIn() {
     if (!client) return;
     client.auth.signInWithOAuth({
       provider: 'github',
-      options: { redirectTo: location.origin + location.pathname }
+      options: { redirectTo: redirectTarget() }
     });
   }
 
@@ -187,14 +260,22 @@
     if (!client) return Promise.resolve({ error: { message: '로그인이 아직 연결되지 않았어요' } });
     return client.auth.signInWithOtp({
       email: email,
-      options: { emailRedirectTo: location.origin + location.pathname }
+      options: { emailRedirectTo: redirectTarget() }
     });
   }
 
   function signOut() {
-    if (!client) return;
-    client.auth.signOut().then(function () {
+    if (!client) return Promise.resolve(null);
+    return Promise.resolve(client.auth.signOut()).catch(function () { return null; }).then(function () {
       session = null;
+      pendingBan = null;
+      banCheckedFor = null;
+      // 로그아웃하면 이 탭에 남은 민감한 값도 함께 지운다.
+      try {
+        Object.keys(sessionStorage).forEach(function (key) {
+          if (/token|neoos_cloud_admin|neo-auth/i.test(key)) sessionStorage.removeItem(key);
+        });
+      } catch (e) { /* 접근이 막힌 브라우저는 무시 */ }
       render();
     });
   }
@@ -212,14 +293,20 @@
     if (!window.supabase || !window.supabase.createClient) return;
     client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     injectStyle();
-    boxes().forEach(function (box) { box.hidden = false; });
     wire();
     client.auth.getSession().then(function (res) {
       session = (res && res.data && res.data.session) || null;
+      scrubUrl();
+      render();
+    }, function () {
+      // 세션 조회가 실패해도 페이지는 살아 있어야 한다(로그인 안내만 보인다).
+      session = null;
       render();
     });
-    client.auth.onAuthStateChange(function (_event, next) {
+    client.auth.onAuthStateChange(function (event, next) {
       session = next || null;
+      if (event === 'SIGNED_OUT') { pendingBan = null; banCheckedFor = null; }
+      else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') scrubUrl();
       render();
     });
   }
@@ -251,8 +338,10 @@
       return client.auth.getSession().then(function (res) {
         var s = res && res.data && res.data.session;
         return s ? s.access_token : null;
-      });
+      }).catch(function () { return null; });
     },
+    // 화면이 정지 계정을 바로 막을 수 있게 마지막으로 확인한 정지 상태를 알려 준다.
+    isBanned: function () { return isBannedNow(pendingBan); },
     signIn: signIn,
     signInWithGithub: signIn,
     signInWithEmail: signInWithEmail,
