@@ -129,7 +129,7 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
       <div class="code"><span>NEOOS_BACKEND_URL=https://내-서버-주소</span><button type="button" data-copy="NEOOS_BACKEND_URL=https://">복사</button></div>
       <div class="code"><span>NEOOS_API_TOKEN=긴-비밀-문자열</span><button type="button" data-copy="NEOOS_API_TOKEN=">복사</button></div>
       <p style="margin-top:12px">서버 쪽은 이 한 줄이면 켜져요 (도커가 있는 기기에서):</p>
-      <div class="code"><span>docker build -t neoos-2 . &amp;&amp; docker run -d --name neoos-api --network host -e NEOOS_API_TOKEN=&lt;토큰&gt; -v /var/run/docker.sock:/var/run/docker.sock neoos-2</span><button type="button" data-copy="docker build -t neoos-2 . && docker run -d --name neoos-api --network host -e NEOOS_API_TOKEN=&lt;토큰&gt; -v /var/run/docker.sock:/var/run/docker.sock neoos-2">복사</button></div>
+      <div class="code"><span>docker build -t neoos-2 . &amp;&amp; docker run -d --name neoos-api --network host -e NEOOS_API_TOKEN=토큰 -v /var/run/docker.sock:/var/run/docker.sock neoos-2</span><button type="button" data-copy="docker build -t neoos-2 . && docker run -d --name neoos-api --network host -e NEOOS_API_TOKEN=토큰 -v /var/run/docker.sock:/var/run/docker.sock neoos-2">복사</button></div>
       <div class="code"><span>python3 podroid_vps_server.py   # 도커가 이미 있는 폰/서버에서 바로</span><button type="button" data-copy="python3 podroid_vps_server.py">복사</button></div>
       <p style="margin-top:10px;font-size:.82rem">① 서버 켜기 → ② <b>/health</b> 가 <span class="mono">{"status":"ok"}</span> 인지 확인 → ③ 위 두 값을 Vercel에 넣고 재배포. 아래 <b>상태·목록 새로고침</b>이 초록이면 연결 끝이에요.</p>
     </div>
@@ -137,28 +137,29 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
     <h2>📖 백엔드 연결 방법 (Podroid)</h2>
     <div class="card">
       <p>폰 Podroid에서 백엔드와 <b>ngrok</b> 터널을 <b>명령 하나</b>로 띄우고 사이트에 붙이는 순서예요. 토큰 같은 비밀 값은 저장소에 넣지 않고 <b>.env</b> 파일에만 적어요.</p>
+      <p style="margin-top:10px;font-size:.82rem">💡 아래 명령은 <b>토큰</b>이라고 적힌 부분만 본인 값으로 바꾸면, 나머지는 그대로 복사·붙여넣어 실행할 수 있어요.</p>
       <ul class="diag">
         <li><b>1단계 · 준비</b> — 저장소를 받고 <span class="mono">.env</span>를 만들어요. <b>NEOOS_API_TOKEN</b> 값은 길게 정해 두고, 나중에 Vercel에 넣을 값과 똑같이 써야 해요.</li>
       </ul>
       <div class="code"><span>git clone https://github.com/gw140427-rgb/Neoos-2.git &amp;&amp; cd Neoos-2 &amp;&amp; cp .env.example .env</span><button type="button" data-copy="git clone https://github.com/gw140427-rgb/Neoos-2.git && cd Neoos-2 && cp .env.example .env">복사</button></div>
-      <div class="code"><span>NEOOS_API_TOKEN=&lt;토큰&gt;</span><button type="button" data-copy="NEOOS_API_TOKEN=">복사</button></div>
+      <div class="code"><span>NEOOS_API_TOKEN=토큰</span><button type="button" data-copy="NEOOS_API_TOKEN=토큰">복사</button></div>
       <ul class="diag">
         <li><b>1단계 · 준비 (ngrok)</b> — <a href="https://dashboard.ngrok.com" target="_blank" rel="noopener">ngrok 대시보드</a>에서 <b>Authtoken</b>과 무료 <b>고정 도메인</b>(Domains 메뉴)을 확인해서 <span class="mono">.env</span>에 넣어요. 토큰이 없으면 터널 컨테이너가 뜨지 않아요.</li>
       </ul>
-      <div class="code"><span>NGROK_AUTHTOKEN=&lt;토큰&gt;</span><button type="button" data-copy="NGROK_AUTHTOKEN=">복사</button></div>
-      <div class="code"><span>NGROK_DOMAIN=&lt;고정 도메인&gt;</span><button type="button" data-copy="NGROK_DOMAIN=">복사</button></div>
+      <div class="code"><span>NGROK_AUTHTOKEN=토큰</span><button type="button" data-copy="NGROK_AUTHTOKEN=토큰">복사</button></div>
+      <div class="code"><span>NGROK_DOMAIN=detonator-grooving-evolve.ngrok-free.dev</span><button type="button" data-copy="NGROK_DOMAIN=detonator-grooving-evolve.ngrok-free.dev">복사</button></div>
       <ul class="diag">
         <li><b>1단계 · 준비 (DOCKER_GID)</b> — 아래 명령으로 호스트 docker 그룹 번호를 확인해서 <span class="mono">.env</span>의 <b>DOCKER_GID</b>에 넣어요. 이게 없으면 컨테이너가 <span class="mono">/var/run/docker.sock</span>에 쓸 수 없어서, 서버는 떠도 인스턴스를 만들지 못해요.</li>
       </ul>
       <div class="code"><span>stat -c %g /var/run/docker.sock</span><button type="button" data-copy="stat -c %g /var/run/docker.sock">복사</button></div>
-      <div class="code"><span>DOCKER_GID=&lt;위에서 나온 숫자&gt;</span><button type="button" data-copy="DOCKER_GID=">복사</button></div>
+      <div class="code"><span>DOCKER_GID=숫자</span><button type="button" data-copy="DOCKER_GID=숫자">복사</button></div>
       <ul class="diag">
         <li><b>2단계 · 실행</b> — 백엔드(<b>neoos-api</b>, 8000번 포트)와 터널(<b>ngrok</b>)이 한 번에 떠요. <span class="mono">docker compose ps</span>에서 <b>neoos-api</b>가 <b>healthy</b>인지 확인해요.</li>
       </ul>
       <div class="code"><span>docker compose up -d --build</span><button type="button" data-copy="docker compose up -d --build">복사</button></div>
       <div class="code"><span>docker compose ps</span><button type="button" data-copy="docker compose ps">복사</button></div>
       <ul class="diag">
-        <li><b>3단계 · 터널 주소 확인</b> — 터널 주소는 <span class="mono">.env</span>에 넣은 <b>ngrok 고정 도메인</b> 그대로예요. <span class="mono">https://&lt;고정 도메인&gt;</span>이 사이트가 접속할 백엔드 주소이고, <b>재시작해도 바뀌지 않아요</b>. 터널이 붙었는지는 로그로 확인할 수 있어요.</li>
+        <li><b>3단계 · 터널 주소 확인</b> — 터널 주소는 <span class="mono">.env</span>에 넣은 <b>ngrok 고정 도메인</b> 그대로예요. <span class="mono">https://detonator-grooving-evolve.ngrok-free.dev</span>이 사이트가 접속할 백엔드 주소이고, <b>재시작해도 바뀌지 않아요</b>. 터널이 붙었는지는 로그로 확인할 수 있어요.</li>
       </ul>
       <div class="code"><span>docker compose logs ngrok</span><button type="button" data-copy="docker compose logs ngrok">복사</button></div>
       <ul class="diag">
@@ -168,7 +169,7 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
       <ul class="diag">
         <li><b>터널만 따로 켤 때</b> — 기본 절차는 위 <b>compose</b> 방식이에요. 다만 백엔드(<b>neoos-api</b>)는 이미 떠 있고 <b>터널만 꺼졌을 때</b>는 아래 명령 하나로 ngrok만 다시 켤 수 있어요.</li>
       </ul>
-      <div class="code"><span>docker run -d --name ngrok --network host -e NGROK_AUTHTOKEN=&lt;토큰&gt; ngrok/ngrok:latest http 8000 --domain=&lt;고정 도메인&gt;</span><button type="button" data-copy="docker run -d --name ngrok --network host -e NGROK_AUTHTOKEN=&lt;토큰&gt; ngrok/ngrok:latest http 8000 --domain=&lt;고정 도메인&gt;">복사</button></div>
+      <div class="code"><span>docker run -d --name ngrok --network host -e NGROK_AUTHTOKEN=토큰 ngrok/ngrok:latest http 8000 --domain=detonator-grooving-evolve.ngrok-free.dev</span><button type="button" data-copy="docker run -d --name ngrok --network host -e NGROK_AUTHTOKEN=토큰 ngrok/ngrok:latest http 8000 --domain=detonator-grooving-evolve.ngrok-free.dev">복사</button></div>
       <p style="margin-top:10px;font-size:.82rem">✅ 터널 주소는 <b>ngrok 고정 도메인</b>이라 폰을 재부팅하거나 컨테이너를 다시 띄워도 <b>바뀌지 않아요</b>. <b>NEOOS_BACKEND_URL</b>은 처음 한 번만 넣으면 되고, 이후엔 다시 건드릴 필요가 없어요.</p>
     </div>
 
