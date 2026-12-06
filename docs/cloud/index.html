@@ -738,7 +738,10 @@ function clearAccountCache(){
 function loadInstances(){
   const stored=readJson(INSTANCE_KEY,null);
   if(Array.isArray(stored)&&stored.length){
-    const clean=stored.filter(function(i){return i&&typeof i==='object';});
+    // 이 저장소는 이 기기에서 만든 연습 서버만 담는다. 예전 화면이 실제 서버 목록을
+    // 섞어 저장해 뒀다면(백엔드가 끊겼을 때 진짜 서버를 연습 서버처럼 보이게 하던
+    // 상태) local 표시가 없으므로 여기서 걸러 낸다.
+    const clean=stored.filter(function(i){return i&&typeof i==='object'&&i.local;});
     if(clean.length)return clean.map(normalizeInstance);
   }
   return DEFAULT_INSTANCES.slice();
