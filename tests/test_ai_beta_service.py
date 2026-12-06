@@ -578,7 +578,7 @@ class AskPageTests(unittest.TestCase):
         self.assertNotIn("fakeUpgrade", self.html)
 
     def test_existing_release_sections_stay_intact(self):
-        self.assertIn("최신 릴리스: v1.3.6", self.html)
+        self.assertIn("최신 릴리스: v1.3.7", self.html)
         self.assertIn("https://github.com/gw140427-rgb/ask-cli/releases", self.html)
         self.assertIn("ask-cli란?", self.html)
         self.assertIn("docker system prune -a --volumes", self.html)

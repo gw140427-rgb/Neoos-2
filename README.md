@@ -46,7 +46,7 @@ On a Podroid node, store the database on a persistent path such as `/var/lib/neo
 
 `vps_server.py` is a separate authenticated, read-only Docker status API: it does not create/delete containers or execute terminal commands.
 
-`podroid_vps_server.py` is the writable panel behind the console: it lists containers with live CPU/RAM and published ports, creates capped guest containers (`--cap-drop=ALL`, `--security-opt=no-new-privileges`, fixed memory/CPU/PID limits, one free port from 8101–8199), starts/stops/reboots/deletes them, serves a one-shot web terminal (`POST /api/instances/{id}/exec`), caps simultaneous guests (`MAX_CONTAINERS`, `429 capacity_full`), expires guests after 30 minutes, and never touches containers it did not create or anything named `box` / `user-vps-*`. Endpoints, environment variables and guardrails: [docs/vps/README.md](docs/vps/README.md).
+`podroid_vps_server.py` is the writable panel behind the console. `python3 podroid_vps_server.py` alone connects the site: it creates and reuses a 0600 token file (`.neoos_api_token`), starts a cloudflared quick tunnel when the binary is present (`--no-tunnel` to skip), prints the backend URL, token, the two Vercel variables and the `/cloud` advanced values, and can upsert those variables with `VERCEL_TOKEN` + `VERCEL_PROJECT_ID`. It lists containers with live CPU/RAM and published ports, creates capped guest containers (`--cap-drop=ALL`, `--security-opt=no-new-privileges`, fixed memory/CPU/PID limits, one free port from 8101–8199), starts/stops/reboots/deletes them, serves a one-shot web terminal (`POST /api/instances/{id}/exec`), caps simultaneous guests (`MAX_CONTAINERS`, `429 capacity_full`), expires guests after 30 minutes, and never touches containers it did not create or anything named `box` / `user-vps-*`. Endpoints, environment variables and guardrails: [docs/vps/README.md](docs/vps/README.md).
 
 ## NeoOS apps
 
@@ -124,10 +124,16 @@ possible Vercel roots work.
 `SPACE_ID` 가 있으면 7860, 그 밖은 8000).
 
 ```sh
+# 어디서든: 저장소를 받고 폴더로 들어간 뒤 빌드한다(Dockerfile 은 폴더 안에 있다).
+git clone https://github.com/gw140427-rgb/Neoos-2.git && cd Neoos-2
 docker build -t neoos-2 .
 docker run -p 8000:8000 -e NEOOS_API_TOKEN=... neoos-2          # panel
 docker run -p 8091:8091 -e NEOOS_SERVICE=ai -e AI_BASE_URL=... neoos-2   # /ai backend
 ```
+
+도커가 있는 폰(Podroid·Termux)이라면 파이썬 한 줄로 충분하다:
+`git clone … && cd Neoos-2 && python3 podroid_vps_server.py` — 토큰 자동 생성, cloudflared
+공개 터널, Vercel에 넣을 두 값 출력, (선택) Vercel 환경변수 자동 갱신까지 한다.
 
 도커가 있는 서버(VPS·Podroid)의 compose 예시는 `docker-compose.yml` 과 `docs/deploy/docker.md`, Space 설정은
 `docs/deploy/hf-space-readme.md` 에 있다. 패널은 호스트 도커 소켓이 필요해서 도커가 없는

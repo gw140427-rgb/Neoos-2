@@ -5,7 +5,7 @@
 
 | `NEOOS_SERVICE` | 엔트리포인트 | 엔드포인트 | 필요한 것 | 어디서 쓸 수 있나 |
 | --- | --- | --- | --- | --- |
-| `podroid` (기본) | `podroid_vps_server.py` | `/health`, `/api/instances…` | 호스트 Docker 데몬(소켓) | 도커가 있는 곳: EC2·VPS·Podroid |
+| `podroid` (기본) | `podroid_vps_server.py` | `/health`, `/api/instances…` | 호스트 Docker 데몬(소켓) | 도커가 있는 곳: VPS·Podroid·개인 서버 |
 | `status` | `vps_server.py` | `/health`, `/api/status` | 호스트 Docker 데몬(소켓) | 위와 같음 |
 | `mcp` | `neoos_mcp.py` | `/mcp` (streamable-http) | 32자 이상 `NEOOS_MCP_TOKEN` | 어디서나 (SQLite 는 휘발성) |
 | `ai` | `neo_ai_server.py` | `/health`, `/chat` | `AI_BASE_URL`(+`AI_API_KEY`) | 어디서나 |
@@ -16,13 +16,59 @@
 > `NEOOS_BACKEND_URL`에는 **`/api` 없이** 호스트 루트를 넣는다.
 > 예: `https://neo.example.com` 또는 `http://192.168.0.10:8000`.
 
-## 가장 빠른 연결 (2개 값 + 한 줄)
+## 가장 빠른 연결 (파이썬만 실행)
 
-1. 서버(도커가 있는 기기)에서 이 한 줄로 패널을 켠다.
+도커가 이미 있는 폰(Podroid·Termux)이나 서버라면, 저장소를 받아 폴더 안에서
+`podroid_vps_server.py` 하나만 실행하면 된다. 토큰 생성 · 공개 터널 · 연결 정보 출력까지
+자동이라 Vercel 값을 손으로 만들 필요가 없다.
 
-       docker build -t neoos-2 . && docker run -d --name neoos-api -p 8000:8000 -e NEOOS_API_TOKEN=긴-비밀-문자열 -v /var/run/docker.sock:/var/run/docker.sock neoos-2
+```sh
+# 어디서든(예: ~) 이 한 줄을 그대로 복사해서 붙여넣으면 된다.
+git clone https://github.com/gw140427-rgb/Neoos-2.git && cd Neoos-2 && python3 podroid_vps_server.py
+```
 
-   도커가 이미 있는 폰/서버라면 `python3 podroid_vps_server.py` 한 줄이면 된다.
+- 이미 저장소를 받아 뒀다면: `cd Neoos-2 && git pull && python3 podroid_vps_server.py`
+- `open Dockerfile: no such file or directory` 는 폴더 밖에서 빌드했을 때 나는 오류다.
+  항상 `Neoos-2` 폴더 안에서 실행한다(위 한 줄은 clone 과 cd 를 함께 한다).
+
+실행하면 콘솔에 아래 블록이 한 번에 출력된다. 그대로 복사해서 쓰면 된다.
+
+```
+ 백엔드 URL  : https://quiet-lake-1234.trycloudflare.com
+ 접속 토큰   : (자동 생성된 긴 문자열)
+ 토큰 저장   : …/Neoos-2/.neoos_api_token (권한 600)
+
+ Vercel → Settings → Environment Variables (두 줄)
+   NEOOS_BACKEND_URL=https://quiet-lake-1234.trycloudflare.com
+   NEOOS_API_TOKEN=…
+
+ 사이트 /cloud → (상단 구름 로고 5번 탭) ⚙️ 고급: 내 서버 주소·접속 토큰
+   내 서버 주소: https://quiet-lake-1234.trycloudflare.com
+   접속 토큰  : …
+```
+
+자동으로 해 주는 것:
+
+- **토큰**: `NEOOS_API_TOKEN` 이 비어 있으면 `secrets.token_urlsafe(32)` 로 만들어
+  `.neoos_api_token`(권한 `600`, `.gitignore` 대상)에 저장하고 다음 실행부터 그대로 쓴다.
+  값을 바꾸고 싶을 때만 환경변수로 넘긴다.
+- **공개 주소**: `cloudflared` 가 있으면 `https://…trycloudflare.com` 터널을 백그라운드로
+  띄우고, 서버를 끄면(Ctrl-C·SIGTERM) 함께 정리한다. 없으면 설치 한 줄만 안내하고
+  서버는 그대로 뜬다 → `pkg install cloudflared` (Termux) 또는
+  `curl -L -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64 && chmod +x cloudflared`.
+- **Vercel 자동 갱신(선택)**: `VERCEL_TOKEN` 과 `VERCEL_PROJECT_ID`(팀이면 `VERCEL_TEAM_ID`)를
+  주면 Vercel API 로 `NEOOS_BACKEND_URL`·`NEOOS_API_TOKEN` 을 자동 갱신한다. 실패해도
+  서버 기동은 막지 않는다. 환경변수는 **새 배포부터** 적용되므로 Vercel에서 Redeploy 한 번은
+  필요하고, trycloudflare 주소는 실행할 때마다 새로 만들어진다.
+- `--no-tunnel`: 터널만 끄기 · `--print-only`: 서버를 띄우지 않고 토큰·설정만 확인.
+
+## 도커로 띄우기
+
+1. 서버(도커가 있는 기기)에서 저장소를 받아 폴더 안에서 빌드한다.
+
+       git clone https://github.com/gw140427-rgb/Neoos-2.git && cd Neoos-2 && docker build -t neoos-2 . && docker run -d --name neoos-api -p 8000:8000 -e NEOOS_API_TOKEN=긴-비밀-문자열 -v /var/run/docker.sock:/var/run/docker.sock neoos-2
+
+   이미 받아 뒀다면 `cd Neoos-2 && git pull` 로 최신 코드를 받은 뒤 빌드한다.
 
 2. Vercel 프로젝트 → Settings → Environment Variables 에 **딱 두 개**를 넣고 재배포한다.
 
@@ -32,6 +78,10 @@
 3. `https://내-서버-주소/health` 가 `{"status":"ok","provider":"podroid"}` 인지 확인한다.
    사이트의 `/admin` (관리자 세션, 숨겨진 잠금 해제 `?unlock=1`) → 호스팅 관리에서
    **상태·목록 새로고침**이 초록이면 연결 끝이다.
+
+> Vercel 환경변수 대신 `/cloud` 에서 직접 넣고 싶다면: 페이지 상단 구름 로고를 **5번 탭**해
+> ⚙️ 고급 설정을 연 뒤 내 서버 주소와 접속 토큰을 넣고 **설정 저장** → 바로 서버에 연결을
+> 확인하고 화면이 '연결됨 · 실제 서버'로 바뀐다(토큰은 그 브라우저 탭에만 남는다).
 
 `main` 에 머지하면 Vercel이 `docs/` 를 자동으로 다시 배포한다. HTML 은
 `Cache-Control: public, max-age=0, must-revalidate` 로 응답하므로, 내용이 바뀌면
@@ -43,7 +93,7 @@
 | --- | --- | --- |
 | `PORT` 지정 | 그 값 | 가장 우선 |
 | Hugging Face Space (`SPACE_ID` 존재, `PORT` 없음) | `7860` | Space 기본 포트 |
-| 그 밖 (EC2·Render·Railway·compose) | `8000` | 이미지 기본값 |
+| 그 밖 (VPS·Render·Railway·compose) | `8000` | 이미지 기본값 |
 
 - `ai` 서비스는 내부적으로 `NEO_PORT=$PORT` 로 넘긴다(예전 기본값 8091).
 - compose 에서 `ai` 는 `AI_PORT`(기본 8091), `mcp` 는 `MCP_PORT`(기본 8000)를 쓴다.
@@ -56,7 +106,9 @@
 | 변수 | 기본 | 뜻 |
 | --- | --- | --- |
 | `PORT` / `HOST` | `8000` / `0.0.0.0` | 듣는 주소 |
-| `NEOOS_API_TOKEN` | 비어 있음(공개!) | 베어러 토큰. **공개 호스트면 반드시 설정** |
+| `NEOOS_API_TOKEN` | 비어 있으면 자동 생성 | 베어러 토큰. 비어 있으면 `.neoos_api_token` 에 만들어 저장한다(공개 호스트는 직접 지정 권장) |
+| `NEOOS_TOKEN_FILE` | `.neoos_api_token` | 자동 생성 토큰을 저장할 경로 |
+| `VERCEL_TOKEN` / `VERCEL_PROJECT_ID` / `VERCEL_TEAM_ID` | 비어 있음 | 있으면 Vercel 환경변수 2개를 자동 갱신(실패해도 기동) |
 | `NEOOS_NODE_NAME` | `Podroid` | 콘솔에 보이는 노드 이름 |
 | `NEOOS_ALLOWED_ORIGINS` | 비어 있음 | 추가 허용 오리진(쉼표). 기본은 `https://neoos-2.vercel.app` + localhost |
 | `MAX_CONTAINERS` | `4` | 동시 게스트 슬롯 |
@@ -127,10 +179,10 @@ AI_MODEL=neo-2
 | `NEOOS_MCP_TRANSPORT` | `streamable-http` | 엔트리포인트가 넣어 준다 |
 | `NEOOS_DB_PATH` | `/data/neoos.sqlite3` | SQLite 경로 |
 
-## 빠른 시작: AWS EC2
+## 빠른 시작: 도커가 있는 리눅스 서버
 
 ```sh
-# EC2(Rocky/Ubuntu)에서
+# Rocky/Ubuntu VPS 에서
 sudo apt-get update && sudo apt-get install -y docker.io docker-compose-v2 git
 sudo usermod -aG docker "$USER" && newgrp docker
 
@@ -143,7 +195,7 @@ docker compose up -d --build panel
 curl -s localhost:8000/health            # {"status": "ok", "provider": "podroid"}
 ```
 
-- 보안 그룹에서 8000(또는 7860)을 열고, 게스트가 쓰는 `8101–8199` 도 필요하면 연다.
+- 방화벽(보안 그룹)에서 8000(또는 7860)을 열고, 게스트가 쓰는 `8101–8199` 도 필요하면 연다.
 - HTTPS 를 쓰려면 앞에 Caddy/Nginx 를 두고 `NEOOS_BACKEND_URL=https://…` 로 건다
   (게이트웨이가 서버 간 호출이라도 토큰이 평문으로 흐르지 않게).
 - Vercel 프로젝트 환경변수에 `NEOOS_BACKEND_URL`, `NEOOS_API_TOKEN` 을 넣고 재배포.

@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#05060c">
-<meta name="description" content="Neo-1 Plus / Neo-1 — 직접 학습시킨 AI 모델과 실제로 대화하는 페이지. 양양의 VPS에서 실시간으로 답합니다.">
+<meta name="description" content="Neo-1 Plus / Neo-1 — NeoOS에 맞춰 다듬은 한국어 AI 모델과 실제로 대화하는 페이지입니다.">
 <title>Neo AI 채팅 · NeoOS</title>
 <link rel="canonical" href="https://neoos-2.vercel.app/ai">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="NeoOS">
 <meta property="og:title" content="Neo AI 채팅 · NeoOS">
-<meta property="og:description" content="Neo-1 Plus / Neo-1 — 직접 학습시킨 AI 모델과 실제로 대화하는 페이지. 양양의 VPS에서 실시간으로 답합니다.">
+<meta property="og:description" content="Neo-1 Plus / Neo-1 — NeoOS에 맞춰 다듬은 한국어 AI 모델과 실제로 대화하는 페이지입니다.">
 <meta property="og:url" content="https://neoos-2.vercel.app/ai">
 <meta name="twitter:card" content="summary">
 <style>
@@ -133,7 +133,7 @@ button.send:disabled{opacity:.45;cursor:wait}
     <button type="submit" class="send" id="send">보내기</button>
   </form>
 
-  <p class="note">Neo-1 시리즈는 4o 시절(2024년 중반)까지의 지식으로 동작해서 그 이후 일은 모를 수 있어요. 작은 모델이라 틀린 답이나 반복이 있을 수 있어요. 날씨·뉴스 같은 최신 정보는 검색해서 답합니다. 대화 내용은 이 기기에만 저장돼요. 서버에 AI 키(<code>OPENROUTER_API_KEY</code> · <code>GROQ_API_KEY</code> · <code>GEMINI_API_KEY</code> 중 하나)가 설정되지 않았으면 답할 수 없어요.</p>
+  <p class="note">Neo-1 시리즈는 4o 시절(2024년 중반)까지의 지식으로 동작해서 그 이후 일은 모를 수 있어요. 작은 모델이라 틀린 답이나 반복이 있을 수 있어요. 날씨·뉴스처럼 최신 정보가 필요한 질문은 사실과 다를 수 있어요. 대화 내용은 이 기기에만 저장돼요. 서버에 AI 연결이 아직 준비되지 않았으면 답할 수 없어요.</p>
 </div>
 
 <script>
@@ -302,7 +302,7 @@ form.addEventListener('submit', function(e){
       addMsg(res.body.message || '이 모드는 유료 플랜 기능이에요.', 'sys');
       chatHistory.pop(); saveChat();
     } else if (res.status === 503) {
-      addMsg(res.body.message || 'AI 가 아직 설정되지 않았어요 (서버 환경변수 확인).', 'sys');
+      addMsg('AI가 아직 준비되지 않았어요. 잠시 뒤 다시 시도해 주세요.', 'sys');
       chatHistory.pop(); saveChat();
     } else {
       addMsg((res.body && res.body.message) || '답을 가져오지 못했어요. 잠시 뒤에 다시 해주세요.', 'sys');

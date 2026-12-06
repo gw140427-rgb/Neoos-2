@@ -24,20 +24,25 @@ ul{padding-left:20px;color:var(--muted);margin:10px 0 0}li{margin:6px 0}.notice{
 </style>
 </head>
 <body><main>
-<header class="top"><a class="brand" href="/">◈ NeoOS</a><nav class="nav"><a href="/">홈</a><a href="/cloud">Cloud</a><a href="/pricing">요금 정책</a></nav></header>
+<header class="top"><a class="brand" href="/">◈ NeoOS</a><nav class="nav"><a href="/">홈</a><a href="/cloud">Cloud</a><a href="/ai">AI</a><a href="/editor">Studio</a><a href="/game">Game</a><a href="/ask">ask-cli</a><a href="/pricing">요금 정책</a></nav></header>
 <section class="hero"><span class="eyebrow">FREE-FIRST · 투명한 비용</span><h1>기본은 무료.<br><span>실제 사용 비용은 투명하게.</span></h1><p>NeoOS는 기본 관리 기능을 유료 구독으로 잠그지 않습니다. 서버처럼 실제 자원이 필요한 기능은 공급자 비용을 먼저 확인하고, 사용자가 이해하고 승인한 뒤에만 이용하도록 하는 것이 원칙입니다.</p></section>
 <section class="panel"><h2>무료로 제공하는 기본 기능</h2><p class="lead">아래는 NeoOS가 지향하는 기본 무료 정책입니다.</p><div class="grid">
 <article class="item"><span class="free">무료 정책</span><h3>계정과 기본 대시보드</h3><p>서비스 상태와 기본 설정을 확인하는 기능.</p></article>
-<article class="item"><span class="free">무료 정책</span><h3>GitHub 연동</h3><p>저장소 연결과 기본 개발 워크플로.</p></article>
+<article class="item"><span class="free">무료 정책</span><h3>로그인(이메일 · GitHub)</h3><p>이메일 로그인 링크나 GitHub 계정으로 로그인. 계정 확인과 신고·정지 관리에만 씁니다.</p></article>
 <article class="item"><span class="free">무료 정책</span><h3>기본 모니터링</h3><p>서버 상태와 사용량을 확인하는 기본 정보.</p></article>
 <article class="item"><span class="free">무료 정책</span><h3>기본 서버 관리 UI</h3><p>서버 목록과 설정을 관리하는 인터페이스.</p></article>
-<article class="item"><span class="free">무료 슬롯</span><h3>Podroid 무료 슬롯</h3><p>1 vCPU · 512MB RAM 게스트를 동시 4개까지. 결제 수단 등록 없이 쓰고, 30분 뒤 자동 정리됩니다.</p></article>
+<article class="item"><span class="free">무료 슬롯</span><h3>무료 가상 서버 슬롯</h3><p>1 vCPU · 512MB RAM 게스트를 동시 4개까지. 결제 수단 없이 쓰고, 30분 뒤 자동 정리되며 연장도 됩니다. 사양은 노드가 허용하는 만큼(최대 2 vCPU · 2GB) 고를 수 있어요.</p></article>
+<article class="item"><span class="free">무료 정책</span><h3>AI 채팅 · ask-cli 무료 구간</h3><p>AI 채팅은 무료로 쓸 수 있고, ask-cli 웹 콘솔은 무료 플랜에서 주간 40회까지예요(아래 AI 사용 한도).</p></article>
 </div></section>
-<section class="panel"><h2>실제 자원 비용은 별도</h2><p class="lead">NeoOS가 대신 부담한다고 약속하지 않습니다. 클라우드 공급자에서 실제로 발생하는 비용을 기준으로 안내합니다. 위의 Podroid 무료 슬롯은 NeoOS 기기 안에서 돌아 외부 청구가 없고, 외부 클라우드 공급자를 쓰는 인스턴스만 비용이 발생합니다.</p><div class="grid">
-<article class="item"><span class="usage">사용량 기반</span><h3>VPS 컴퓨팅</h3><p>인스턴스 종류, 실행 시간, 리전 등 공급자 청구 기준에 따릅니다.</p></article>
+<section class="panel"><h2>실제 자원 비용은 별도</h2><p class="lead">NeoOS가 대신 부담한다고 약속하지 않습니다. 클라우드 공급자에서 실제로 발생하는 비용을 기준으로 안내합니다. 위의 무료 가상 서버 슬롯은 NeoOS 기기 안에서 돌아 외부 청구가 없고, 외부 클라우드 공급자를 쓰는 인스턴스만 비용이 발생합니다.</p><div class="grid">
+<article class="item"><span class="usage">사용량 기반</span><h3>가상 서버 컴퓨팅</h3><p>지금은 NeoOS 기기 안의 무료 슬롯만 제공해서 외부 청구가 없어요. 나중에 외부 클라우드 공급자를 쓰게 되면 인스턴스 종류·실행 시간·리전 같은 공급자 기준을 그대로 안내합니다.</p></article>
 <article class="item"><span class="usage">사용량 기반</span><h3>추가 저장 공간</h3><p>디스크와 오브젝트 스토리지의 실제 용량·요금 기준을 따릅니다.</p></article>
 <article class="item"><span class="usage">선택형 검토</span><h3>고급 백업·팀 기능</h3><p>추후 필요성이 확인되면 선택 기능으로 검토합니다. 기본 기능을 막지 않습니다.</p></article>
 </div></section>
+<section class="panel"><h2>AI 사용 한도 (ask-cli 웹 콘솔)</h2><p class="lead">한도는 서버가 실제로 세고, 화면에 보이는 숫자와 같아요. 창은 "처음 쓴 시각 + 길이"로 돌아가서, 쓰기 시작한 때부터 5시간·24시간·7일이 지나면 저절로 채워집니다.</p><div class="grid">
+<article class="item"><span class="free">무료</span><h3>Free</h3><p>기본 기능(Ask)만 · 주간 40회. 로그인하지 않아도 이 기기에서 미리보기로 써 볼 수 있어요.</p></article>
+<article class="item"><span class="usage">유료</span><h3>Paid</h3><p>Ask + Code(코드 수정·에러 해석) · 5시간 60회 · 하루 200회 · 주 600회 안에서. 초기화권으로 한도를 바로 비울 수 있어요.</p></article>
+</div><p class="lead" style="margin-top:14px;margin-bottom:0">카드 결제는 아직 연결하지 않았고, 지금은 등록 코드로 실제 업그레이드할 수 있어요. AI 호출이 실패하면 차감한 횟수는 서버가 돌려줍니다.</p></section>
 <section class="panel"><h2>결제와 가격 공개 원칙</h2><ul>
 <li>현재 이 페이지는 요금 정책 안내이며, 결제·자동 청구 기능이 활성화됐다는 뜻이 아닙니다.</li>
 <li>확인되지 않은 가격이나 무료 한도를 임의로 표시하지 않습니다.</li>

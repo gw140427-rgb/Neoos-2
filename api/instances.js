@@ -15,7 +15,13 @@
 //   POST   /api/instances/cleanup            -> remove every expired guest
 //   POST   /api/instances/{id}/start|stop|reboot|exec|extend
 //   DELETE /api/instances/{id}               -> destroy (protected ids refused)
+//
+// Sub-paths never reach this file as a file on Vercel (a function only owns
+// its exact path), so vercel.json rewrites /api/instances/(.*) here with the
+// rest of the path in the __path query. Depending on the routing layer the
+// original path may still be in req.url; both shapes are accepted below.
 
+const REWRITE_HINT = '__path';
 const SLUG = '[a-zA-Z0-9][a-zA-Z0-9_.-]{1,63}';
 const COLLECTION = /^\/api\/instances$/;
 const CLEANUP = /^\/api\/instances\/cleanup$/;
@@ -133,6 +139,45 @@ function validCreateBody(text) {
   return body;
 }
 
+// The sub-path that the vercel.json rewrite appends as ?__path=… .
+// Anything that does not look like a plain path (spaces, dots-only, encoded
+// separators) is left as-is so the strict KNOWN_PATHS check below refuses it
+// instead of forwarding it to the backend.
+function subPathHint(req, search) {
+  let value = '';
+  try {
+    value = new URLSearchParams(search || '').get(REWRITE_HINT) || '';
+  } catch (err) {
+    value = '';
+  }
+  if (!value && req.query && typeof req.query === 'object') {
+    const fromQuery = req.query[REWRITE_HINT];
+    if (Array.isArray(fromQuery)) value = fromQuery[0] || '';
+    else if (typeof fromQuery === 'string') value = fromQuery;
+  }
+  let decoded = String(value || '');
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch (err) {
+    // 잘못된 % 인코딩은 그대로 두고 아래 경로 검사에서 거절한다.
+  }
+  return decoded.replace(/^\/+|\/+$/g, '');
+}
+
+// Effective gateway path: the URL's own path when it already names a sub-path,
+// otherwise the rewrites' hint. GET/POST on the bare collection keeps meaning
+// "list/create" so a dropped hint can never turn cleanup into a new guest.
+function requestPath(req) {
+  const raw = String((req && req.url) || '/api/instances');
+  const cut = raw.indexOf('?');
+  const pathname = cut === -1 ? raw : raw.slice(0, cut);
+  const search = cut === -1 ? '' : raw.slice(cut + 1);
+  const clean = (pathname || '/').replace(/\/+$/, '') || '/';
+  if (clean !== '/api/instances') return clean;
+  const hint = subPathHint(req, search);
+  return hint ? `/api/instances/${hint}` : clean;
+}
+
 function bodyText(req) {
   if (req.body !== undefined && req.body !== null) {
     return typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
@@ -181,8 +226,7 @@ export default async function handler(req, res) {
     });
   }
 
-  const rawPath = (req.url || '/api/instances').split('?')[0];
-  const path = rawPath.replace(/\/+$/, '') || '/';
+  const path = requestPath(req);
   if (!KNOWN_PATHS.some((known) => known.test(path))) {
     return res.status(404).json({ error: 'not_found' });
   }
@@ -222,10 +266,26 @@ export default async function handler(req, res) {
       error: 'backend_not_configured',
       message: 'Podroid 백엔드에 연결할 수 없어. 콘솔이 로컬 엔진으로 전환합니다.'
     });
-    if (!response.ok || !responseText.trim()) return localFallback();
+    if (!responseText.trim()) return localFallback();
+    let parsed;
     try {
-      JSON.parse(responseText);
+      parsed = JSON.parse(responseText);
     } catch (err) {
+      return localFallback();
+    }
+    // Wrong or rotated API token: tell the operator plainly instead of
+    // pretending the backend is missing (and never answer 401 here, which the
+    // console would read as an expired site login).
+    if (response.status === 401 || response.status === 403) {
+      return res.status(502).json({
+        error: 'backend_auth_failed',
+        message: '서버가 접속 토큰을 거부했어요. NEOOS_API_TOKEN 값을 확인해 주세요.'
+      });
+    }
+    // A real answer from the backend (capacity_full, protected_container,
+    // docker_error, …) is forwarded as-is so the console can explain it. Only
+    // transport failures and non-JSON answers degrade to the local engine.
+    if (!response.ok && !(parsed && typeof parsed === 'object' && typeof parsed.error === 'string')) {
       return localFallback();
     }
     res.setHeader('Content-Type', 'application/json');

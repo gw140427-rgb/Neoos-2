@@ -20,18 +20,38 @@ Safety rules kept in this file:
     control plane (``PROTECTED_CONTAINERS``, default ``box``) and anything
     named with ``user-vps-`` are never stopped, deleted or expired.
   * Only the Python standard library is used.
+
+``python3 podroid_vps_server.py`` 하나로 사이트와 바로 연결된다:
+
+  * NEOOS_API_TOKEN 이 없으면 안전한 랜덤 토큰을 만들어 ``.neoos_api_token``
+    (권한 600, .gitignore 대상)에 저장하고 다음 실행부터 그대로 다시 쓴다.
+  * cloudflared 가 있으면 ``https://…trycloudflare.com`` 공개 터널을 자동으로
+    띄우고, 서버를 끄면 함께 정리한다. 없으면 설치 한 줄만 안내하고 서버는 뜬다.
+  * 콘솔에 백엔드 URL·토큰·Vercel 환경변수 두 줄·/cloud 고급 설정 값을 한 번에
+    보여 준다. ``--no-tunnel`` 이면 터널만 끈다.
+  * VERCEL_TOKEN + VERCEL_PROJECT_ID 가 있으면 Vercel 환경변수도 자동으로
+    갱신한다(실패해도 서버는 그대로 뜬다).
 """
 from __future__ import annotations
 
+import argparse
+import atexit
 import hmac
 import json
 import os
 import re
+import secrets
+import shutil
+import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TOKEN = os.environ.get("NEOOS_API_TOKEN", "").strip()
@@ -151,6 +171,319 @@ ACTIONS = {"start": "start", "stop": "stop", "reboot": "restart"}
 # id. The listing, the TTL countdown and the janitor all read through
 # expires_at(), so an extended guest is treated exactly like a fresh one.
 TTL_STORE_LOCK = threading.Lock()
+
+
+# --------------------------------------------------------------------------- #
+# auto-connect: token file, quick tunnel, one-screen connection info
+# --------------------------------------------------------------------------- #
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# The generated bearer token lives next to this file by default. It is ignored by
+# git and readable only by its owner, so `python3 podroid_vps_server.py` can be
+# run again without the token changing (a rotating token would break Vercel).
+TOKEN_FILE = os.environ.get("NEOOS_TOKEN_FILE", "").strip() or os.path.join(
+    BASE_DIR, ".neoos_api_token"
+)
+TOKEN_FILE_MODE = 0o600
+QUICK_TUNNEL_RE = re.compile(r"https://[a-z0-9][a-z0-9-]*\.trycloudflare\.com")
+CLOUDFLARED_DOWNLOAD = (
+    "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64"
+)
+VERCEL_API = "https://api.vercel.com"
+
+
+def read_token_file(path: str) -> str:
+    """The token saved earlier, or '' when the file is missing/unreadable."""
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return handle.read().strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def write_token_file(path: str, token: str) -> bool:
+    """Write the token 0600 from the first byte (never world-readable)."""
+    try:
+        parent = os.path.dirname(os.path.abspath(path)) or "."
+        os.makedirs(parent, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, TOKEN_FILE_MODE)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(token + "\n")
+        os.chmod(path, TOKEN_FILE_MODE)
+        return True
+    except OSError:
+        return False
+
+
+def load_or_create_token(path: str | None = None, environ=None) -> tuple[str, str]:
+    """Return (token, source).
+
+    source is one of:
+      ``env``    NEOOS_API_TOKEN was set (it always wins)
+      ``file``   reused the token saved by an earlier run
+      ``new``    generated and saved to the token file
+      ``memory`` generated but the file could not be written (read-only dir)
+    """
+    env = os.environ if environ is None else environ
+    env_token = (env.get("NEOOS_API_TOKEN") or "").strip()
+    if env_token:
+        return env_token, "env"
+    target = path or TOKEN_FILE
+    saved = read_token_file(target)
+    if saved:
+        try:
+            os.chmod(target, TOKEN_FILE_MODE)
+        except OSError:
+            pass
+        return saved, "file"
+    token = secrets.token_urlsafe(32)
+    if write_token_file(target, token):
+        return token, "new"
+    return token, "memory"
+
+
+def cloudflared_binary() -> str | None:
+    """cloudflared on PATH (Termux installs it in $PREFIX/bin), or beside us."""
+    found = shutil.which("cloudflared")
+    if found:
+        return found
+    for candidate in (
+        os.path.join(BASE_DIR, "cloudflared"),
+        "/data/data/com.termux/files/usr/bin/cloudflared",
+    ):
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def handle_stop_signal(signum: int, frame) -> None:
+    """SIGTERM (docker stop, systemd) ends the serve loop like Ctrl-C does."""
+    raise KeyboardInterrupt
+
+
+def stop_process(process) -> None:
+    """End a background tunnel without leaving a zombie (safe to call twice)."""
+    if process is None or process.poll() is not None:
+        return
+    try:
+        os.killpg(os.getpgid(process.pid), signal.SIGTERM)
+    except (OSError, AttributeError):
+        try:
+            process.terminate()
+        except OSError:
+            pass
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+        except (OSError, AttributeError):
+            try:
+                process.kill()
+            except OSError:
+                pass
+
+
+def start_quick_tunnel(
+    port: int, binary: str | None = None, timeout: float = 25.0
+) -> tuple[object, str, str]:
+    """Start `cloudflared tunnel --url http://127.0.0.1:PORT` and read its URL.
+
+    Returns (process, url, reason): reason is ``ok`` or one of
+    ``cloudflared_not_installed`` / ``tunnel_failed:<Type>`` / ``tunnel_timeout``.
+    Never raises: a phone without cloudflared still gets a working panel.
+    """
+    path = binary or cloudflared_binary()
+    if not path:
+        return None, "", "cloudflared_not_installed"
+    try:
+        process = subprocess.Popen(
+            [path, "tunnel", "--url", f"http://127.0.0.1:{port}", "--no-autoupdate"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+            start_new_session=True,
+        )
+    except OSError as exc:
+        return None, "", f"tunnel_failed:{type(exc).__name__}"
+    found: list[str] = []
+    ready = threading.Event()
+
+    def read_log() -> None:
+        # Drain stderr continuously so the pipe never fills up and kills the tunnel.
+        try:
+            for line in process.stderr or []:
+                match = QUICK_TUNNEL_RE.search(line or "")
+                if match and not found:
+                    found.append(match.group(0))
+                    ready.set()
+        except (OSError, ValueError):
+            pass
+
+    threading.Thread(target=read_log, name="cloudflared-log", daemon=True).start()
+    ready.wait(timeout)
+    if not found:
+        stop_process(process)
+        return None, "", "tunnel_timeout"
+    atexit.register(stop_process, process)
+    return process, found[0], "ok"
+
+
+def tunnel_install_hint() -> str:
+    return (
+        "cloudflared 가 없어서 공개 주소는 못 만들었어요(서버는 정상으로 떴어요).\n"
+        "터널까지 쓰려면 Termux에서 한 줄:\n"
+        "  pkg install cloudflared\n"
+        "또는 arm64 바이너리:\n"
+        f"  curl -L -o cloudflared {CLOUDFLARED_DOWNLOAD} && chmod +x cloudflared"
+    )
+
+
+def connection_lines(
+    token: str,
+    port: int,
+    public_url: str = "",
+    token_source: str = "",
+    tunnel_reason: str = "",
+) -> list[str]:
+    """The copy-paste block printed once the server is about to serve."""
+    local_url = f"http://127.0.0.1:{port}"
+    backend = public_url or local_url
+    line = "─" * 58
+    lines = [
+        line,
+        " NeoOS Cloud 연결 정보 (복사해서 그대로 쓰면 돼요)",
+        line,
+        f" 백엔드 URL  : {backend}",
+        f" 접속 토큰   : {token}",
+    ]
+    if token_source == "new":
+        lines.append(f" 토큰 저장   : {TOKEN_FILE} (새로 만들었어요 · 권한 600)")
+    elif token_source == "file":
+        lines.append(f" 토큰 저장   : {TOKEN_FILE} (지난번 토큰을 그대로 써요)")
+    elif token_source == "env":
+        lines.append(" 토큰 출처   : NEOOS_API_TOKEN 환경변수")
+    elif token_source == "memory":
+        lines.append(f" ⚠️  토큰 파일에 저장하지 못했어요({TOKEN_FILE}). 이번 실행에서만 써요.")
+    if public_url:
+        lines += [
+            "",
+            " Vercel → Settings → Environment Variables (두 줄)",
+            f"   NEOOS_BACKEND_URL={public_url}",
+            f"   NEOOS_API_TOKEN={token}",
+            "",
+            " 사이트 /cloud → (상단 구름 로고 5번 탭) ⚙️ 고급: 내 서버 주소·접속 토큰",
+            f"   내 서버 주소: {public_url}",
+            f"   접속 토큰  : {token}",
+            "",
+            " * Vercel 환경변수를 바꿨다면 한 번 Redeploy 해야 새 값이 적용돼요.",
+            " * 이 trycloudflare 주소는 서버를 켤 때마다 새로 만들어져요.",
+        ]
+    else:
+        lines += [
+            "",
+            " 이 폰의 브라우저에서 바로 시험할 때: /cloud → (구름 로고 5번 탭) ⚙️ 고급",
+            f"   내 서버 주소: {local_url}",
+            f"   접속 토큰  : {token}",
+            "",
+            " * 사이트는 https 주소만 받아서, 다른 기기·Vercel에서 쓰려면 공개 터널이 필요해요.",
+        ]
+        if tunnel_reason and tunnel_reason != "disabled":
+            lines += ["", tunnel_install_hint()]
+    lines.append(line)
+    return lines
+
+
+def print_connection_info(token: str, port: int, public_url: str = "", **kwargs) -> None:
+    for line in connection_lines(token, port, public_url, **kwargs):
+        print(line, flush=True)
+
+
+def vercel_request(
+    method: str,
+    path: str,
+    payload: dict | None = None,
+    token: str = "",
+    team_id: str = "",
+    timeout: float = 10.0,
+) -> tuple[int, dict]:
+    """One Vercel REST call with urllib (stdlib only)."""
+    url = VERCEL_API + path
+    if team_id:
+        url += ("&" if "?" in url else "?") + urllib.parse.urlencode({"teamId": team_id})
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    request = urllib.request.Request(url, data=data, method=method.upper())
+    request.add_header("Authorization", f"Bearer {token}")
+    request.add_header("Content-Type", "application/json")
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        body = response.read().decode("utf-8", "replace")
+        try:
+            parsed = json.loads(body or "{}")
+        except json.JSONDecodeError:
+            parsed = {}
+        return response.status, parsed if isinstance(parsed, dict) else {"data": parsed}
+
+
+def sync_vercel_env(
+    backend_url: str,
+    token: str,
+    project_id: str = "",
+    vercel_token: str = "",
+    team_id: str = "",
+) -> list[dict]:
+    """Best-effort: write NEOOS_BACKEND_URL / NEOOS_API_TOKEN into Vercel.
+
+    Only runs when both a project id and a Vercel token are available; any
+    failure is returned as data so the server keeps running (a broken tunnel
+    URL must never stop the panel from listening).
+    """
+    project = (project_id or os.environ.get("VERCEL_PROJECT_ID", "")).strip()
+    auth = (vercel_token or os.environ.get("VERCEL_TOKEN", "")).strip()
+    team = (team_id or os.environ.get("VERCEL_TEAM_ID", "")).strip()
+    if not project or not auth:
+        return []
+    results = []
+    for key, value in (("NEOOS_BACKEND_URL", backend_url), ("NEOOS_API_TOKEN", token)):
+        payload = {
+            "key": key,
+            "value": value,
+            "type": "encrypted",
+            "target": ["production", "preview", "development"],
+        }
+        try:
+            status, _ = vercel_request(
+                "POST",
+                f"/v10/projects/{urllib.parse.quote(project, safe='')}/env?upsert=true",
+                payload,
+                token=auth,
+                team_id=team,
+            )
+            results.append({"key": key, "ok": 200 <= int(status) < 300, "status": status})
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            results.append({"key": key, "ok": False, "error": type(exc).__name__})
+    return results
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="NeoOS Podroid VPS API — 파이썬만 실행하면 토큰·터널·연결 정보까지 자동으로 준비합니다."
+    )
+    parser.add_argument(
+        "--auto",
+        action="store_true",
+        help="(기본값) 토큰·cloudflared 터널·연결 정보를 자동으로 준비합니다.",
+    )
+    parser.add_argument(
+        "--no-tunnel",
+        action="store_true",
+        help="cloudflared 공개 터널을 켜지 않습니다(토큰·연결 정보는 그대로 준비).",
+    )
+    parser.add_argument(
+        "--print-only",
+        action="store_true",
+        help="서버를 띄우지 않고 연결 정보(토큰)만 보여 줍니다.",
+    )
+    return parser.parse_args(argv)
 
 
 # --------------------------------------------------------------------------- #
@@ -1136,13 +1469,45 @@ class Handler(BaseHTTPRequestHandler):
         )
 
 
-def main() -> int:
-    if not TOKEN:
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    global TOKEN
+
+    # 1) Bearer token: an env value wins, otherwise reuse the saved file, otherwise
+    #    generate once and keep it — the Vercel side must not change on every run.
+    token, token_source = load_or_create_token(TOKEN_FILE)
+    TOKEN = token
+    if token_source == "new":
+        print(f"[neoos] 새 API 토큰을 만들어 저장했어: {TOKEN_FILE} (권한 600)", flush=True)
+    elif token_source == "file":
+        print(f"[neoos] 지난번에 저장한 API 토큰을 그대로 써: {TOKEN_FILE}", flush=True)
+    elif token_source == "memory":
         print(
-            "[neoos] NEOOS_API_TOKEN is not set: the panel answers without a bearer token.\n"
-            "        Set it (e.g. export NEOOS_API_TOKEN=$(python3 -c 'import secrets;"
-            "print(secrets.token_urlsafe(32))')) before exposing the port."
+            f"[neoos] 경고: {TOKEN_FILE} 에 토큰을 저장하지 못했어. 이번 실행에서만 쓰는 토큰이야.",
+            file=sys.stderr,
+            flush=True,
         )
+
+    if args.print_only:
+        print_connection_info(token, PORT, "", token_source=token_source, tunnel_reason="disabled")
+        return 0
+
+    # 2) Serve. Bind first so a tunnel started below reaches a live port.
+    try:
+        server = ThreadingHTTPServer((HOST, PORT), Handler)
+    except OSError as exc:
+        print(
+            f"[neoos] {HOST}:{PORT} 를 열 수 없어요 ({exc}). "
+            "PORT 환경변수로 다른 포트를 골라 주세요.",
+            file=sys.stderr,
+        )
+        return 1
+    for sig in (signal.SIGTERM,):
+        try:
+            signal.signal(sig, handle_stop_signal)
+        except (ValueError, OSError):
+            pass
+
     print(f"NeoOS Podroid VPS API listening on {HOST}:{PORT} (node: {NODE_NAME})")
     print(
         f"Slots: {MAX_CONTAINERS} · guest TTL: {TTL_SECONDS}s · "
@@ -1151,13 +1516,54 @@ def main() -> int:
     )
     janitor = threading.Thread(target=reaper_loop, name="neoos-ttl-reaper", daemon=True)
     janitor.start()
-    server = ThreadingHTTPServer((HOST, PORT), Handler)
+
+    # 3) Public https address, so the deployed site can reach the phone.
+    tunnel = None
+    public_url = ""
+    tunnel_reason = "disabled" if args.no_tunnel else ""
+    if not args.no_tunnel:
+        print("[neoos] cloudflared 공개 터널을 준비하는 중이야…", flush=True)
+        tunnel, public_url, tunnel_reason = start_quick_tunnel(PORT)
+        if tunnel_reason != "ok":
+            print(f"[neoos] 공개 터널 없이 계속해({tunnel_reason}).", file=sys.stderr, flush=True)
+        else:
+            print(f"[neoos] 공개 주소: {public_url}", flush=True)
+
+    print_connection_info(
+        token,
+        PORT,
+        public_url,
+        token_source=token_source,
+        tunnel_reason=tunnel_reason,
+    )
+
+    # 4) Optional: keep the Vercel project's two variables in sync. Never fatal.
+    if public_url:
+        results = sync_vercel_env(public_url, token)
+        if results:
+            updated = [item["key"] for item in results if item["ok"]]
+            if updated:
+                print(
+                    "[neoos] Vercel 환경변수 자동 갱신: " + ", ".join(updated)
+                    + " — 적용하려면 Vercel에서 Redeploy 한 번이 필요해.",
+                    flush=True,
+                )
+            for item in results:
+                if not item["ok"]:
+                    print(
+                        f"[neoos] Vercel 환경변수 갱신 실패: {item['key']} "
+                        f"({item.get('error') or 'HTTP ' + str(item.get('status'))})",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nStopping NeoOS Podroid VPS API.")
     finally:
         server.server_close()
+        stop_process(tunnel)
     return 0
 
 

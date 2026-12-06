@@ -14,13 +14,23 @@ Run one of them at a time: they both default to port `8080`.
 ## Guest container panel (`podroid_vps_server.py`)
 
 ```sh
-export NEOOS_API_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
-python3 podroid_vps_server.py
+# from anywhere: clone, enter the folder, run (Dockerfile and the script live there)
+git clone https://github.com/gw140427-rgb/Neoos-2.git && cd Neoos-2 && python3 podroid_vps_server.py
 ```
 
+Running the script alone is the whole setup: with no `NEOOS_API_TOKEN` it creates a
+random token and keeps it in `.neoos_api_token` (mode 0600, git-ignored) for later
+runs; when `cloudflared` is installed it starts a `https://…trycloudflare.com`
+quick tunnel in the background and stops it on exit; and it prints the backend URL,
+the token, the two Vercel environment variables and the `/cloud` advanced values.
+`--no-tunnel` skips only the tunnel; `--print-only` shows the values without
+serving. `VERCEL_TOKEN` + `VERCEL_PROJECT_ID` (plus `VERCEL_TEAM_ID` for a team)
+let it upsert the two Vercel variables, and a redeploy is still required for them
+to take effect.
+
 `GET /health` is open; every other route wants `Authorization: Bearer <token>`
-when `NEOOS_API_TOKEN` is set. Leave the variable unset only on a private
-network.
+when a token is in use (environment or the saved file). Run without a token only
+on a private network.
 
 ### Endpoints
 

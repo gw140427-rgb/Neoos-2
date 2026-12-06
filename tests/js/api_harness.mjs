@@ -2,7 +2,7 @@
  * NeoOS 서버리스 함수 테스트 하네스 (node 로 api/*.js 를 직접 실행한다)
  *
  * 사용법: node harness.mjs '<JSON 시나리오>'
- *   시나리오: { "fn": "chat|billing|health", "method": "POST", "url": "/api/chat",
+ *   시나리오: { "fn": "chat|billing|health|instances", "method": "POST", "url": "/api/chat",
  *              "headers": {...}, "body": {...}, "env": {"OPENROUTER_API_KEY": "..."},
  *              "responses": [{ "match": "openrouter.ai", "status": 200, "json": {...} }] }
  *
@@ -45,7 +45,8 @@ globalThis.fetch = async (url, init = {}) => {
 const handlers = {
   chat: () => import('./chat.js'),
   billing: () => import('./billing.js'),
-  health: () => import('./health.js')
+  health: () => import('./health.js'),
+  instances: () => import('./instances.js')
 };
 
 function makeRes() {

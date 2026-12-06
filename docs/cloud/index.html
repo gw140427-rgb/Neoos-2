@@ -439,13 +439,13 @@ input:disabled,select:disabled{opacity:.55}
 <!-- 터미널 정보 -->
 <div class="modal" id="termModal" hidden>
   <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="termTitle">
-    <h3 id="termTitle">💻 터미널 연결 정보</h3>
-    <p><b id="modalInstName">neoos</b> · SSH 키 기반 접속 정보입니다. 키와 서버 접근 권한은 배포자에게만 제공돼요.</p>
-    <p style="margin-top:12px">SSH 명령어</p>
-    <div class="code"><span id="sshCmd">ssh ubuntu@&lt;서버 IP&gt;</span><button type="button" id="copySsh">복사</button></div>
+    <h3 id="termTitle">💻 접속 정보</h3>
+    <p><b id="modalInstName">neoos</b> · 이 서버에 접속하는 방법이에요. 무료 슬롯은 공개 SSH 대신 <b>웹 터미널</b>로 명령을 실행해요.</p>
+    <p style="margin-top:12px">접속 주소 / 공개 포트</p>
+    <div class="code"><span id="sshCmd">아직 공개 주소가 없어요</span><button type="button" id="copySsh">복사</button></div>
     <p>비밀번호 접속</p>
-    <div class="code"><span id="sshPwd">비밀번호 인증 비활성화</span><button type="button" id="copyPwd" disabled>복사 안 됨</button></div>
-    <p class="hint">부팅 직후 1~2분은 SSH가 늦게 열릴 수 있어. AI 도구는 ask-cli 탭의 한 줄 설치를 붙여 넣으면 돼.</p>
+    <div class="code"><span id="sshPwd">비밀번호 인증 없음 (웹 터미널 사용)</span><button type="button" id="copyPwd" disabled>복사 안 됨</button></div>
+    <p class="hint">명령은 카드의 <b>💻 터미널 열기</b>에서 바로 실행하면 돼. AI 도구는 ask-cli 탭의 한 줄 설치를 붙여 넣으면 돼.</p>
     <div class="modal-actions">
       <button type="button" class="btn ghost" id="termClose">닫기</button>
     </div>
@@ -669,6 +669,12 @@ function renderEngine(){
   $('credits-sub').textContent=api?'연결된 서버에서 동작 중':'이 기기에서 연습 중 · 요금 없음';
 }
 
+/* 서버 주소를 바꾼 직후: 예전 모드 문구가 남아 있지 않게 '확인 중'으로 바꾼다. */
+function markConnecting(){
+  engine.checked=false;
+  renderEngine();
+}
+
 /* ---------------- login gate ----------------
    게이트웨이(/api/instances)가 전 요청에 로그인을 요구하므로, 미로그인
    상태에서는 인스턴스·배포 영역을 숨기고 로그인 안내만 보여준다. */
@@ -679,6 +685,13 @@ function renderAuthGate(){
   const gate=$('authGate');
   // 로그인 여부를 확인하는 동안에는 아무 안내도 띄우지 않는다(깜빡임 방지).
   if(gate)gate.hidden=!known||loggedIn;
+  // 로그인 전에는 서버 연결 확인을 하지 않으므로 '확인 중'이 영원히 남지 않게 한다.
+  if(known&&!loggedIn&&!endpointBase()){
+    const pill=$('servicePill');
+    if(pill){pill.innerHTML='<span class="pill-dot"></span> 로그인 필요';pill.className='pill off';}
+    const cv=$('credits-value');if(cv)cv.textContent='로그인 필요';
+    const cs=$('credits-sub');if(cs)cs.textContent='로그인하면 연결을 확인해요';
+  }
   const gateTitle=$('authGateTitle');
   if(gateTitle)gateTitle.textContent=banned?'정지된 계정이에요':'🔐 먼저 로그인해 주세요';
   const instCard=$('instancesCard');
@@ -711,8 +724,9 @@ function watchAuth(){
 }
 
 function clearAccountCache(){
-  instances=[];
-  try{localStorage.removeItem(INSTANCE_KEY);}catch(e){}
+  // 앞 사람의 실제 서버 목록은 메모리에서만 지운다. 이 기기에서 만든 연습 서버는
+  // 계정과 무관하므로 localStorage 에 그대로 둔다.
+  instances=loadInstances();
   try{sessionStorage.removeItem(KEYS.token);}catch(e){}
   const tokenInput=$('api-token');
   if(tokenInput)tokenInput.value='';
@@ -738,7 +752,11 @@ function normalizeInstance(inst){
   return inst;
 }
 function saveInstances(list){
-  try{localStorage.setItem(INSTANCE_KEY,JSON.stringify(list));}catch(e){}
+  // 이 기기에서 만든 연습 서버만 저장한다. 백엔드에서 받은 진짜 서버 목록을
+  // 같이 저장하면, 서버가 잠깐 끊겼을 때 진짜 컨테이너를 이 기기에서 조작하는
+  // 것처럼 보이는 상태가 된다.
+  const localOnly=Array.isArray(list)?list.filter(function(i){return i&&i.local;}):[];
+  try{localStorage.setItem(INSTANCE_KEY,JSON.stringify(localOnly));}catch(e){}
 }
 function renderInstances(){
   const box=$('instances-list');
@@ -907,6 +925,9 @@ function renderAdmin(){
 /* ---------------- API gateway + local engine ---------------- */
 let syncFailNotified=false;
 let syncInFlight=false;
+/* 설정 저장·복원처럼 '바로 반영'해야 하는 요청은 동기화 중이면 버리지 않고
+   한 번 더 돌린다(예전에는 조용히 사라져서 12초 뒤에야 상태가 바뀌었다). */
+let syncQueued=false;
 /* 내 서버 주소는 https, 또는 로컬 테스트용 http://localhost·127.0.0.1 만 허용한다.
    javascript:, data:, 파일 경로 같은 위험한 스킴은 통째로 버린다. */
 function safeEndpoint(raw){
@@ -998,7 +1019,7 @@ function describeError(result){
   return '알 수 없는 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.';
 }
 async function syncInstances(silent){
-  if(syncInFlight)return;
+  if(syncInFlight){syncQueued=true;return;}
   syncInFlight=true;
   if(authState!=='in'&&!endpointBase()){
     // 로그인 확인 전·미로그인: 게이트웨이가 어차피 401이라 부르지 않는다.
@@ -1043,6 +1064,7 @@ async function syncInstances(silent){
   renderInstances();
   syncInFlight=false;
   renderAuthGate();
+  if(syncQueued){syncQueued=false;setTimeout(function(){syncInstances(true);},0);}
 }
 
 /* ---------------- local engine (no backend required) ---------------- */
@@ -1094,14 +1116,14 @@ async function sendAction(inst,action,extra){
     opts.body=JSON.stringify(extra.body);
   }
   const result=await apiFetch(path,opts);
-  // 서버에 닿지 않아 백엔드가 비어 있을 때만 연습 모드로 내려간다.
-  // 500 같은 진짜 오류를 성공으로 감추지 않는다.
+  // 서버가 도중에 끊겼을 때: 진짜 서버를 '이 기기에서 조작한 것처럼' 성공으로
+  // 감추지 않는다. 연습 모드로 돌아갔다고 알리고, 실패를 그대로 돌려준다.
   if(!result.ok&&result.data&&result.data.error==='backend_not_configured'){
-    log('[알림] 연결된 서버가 없어서 이 기기에서 연습 모드로 처리했어요.');
+    log('[알림] 연결된 서버가 끊겨서 연습 모드로 돌아왔어요. 이 요청은 실제 서버에 적용되지 않았어요.');
+    instances=loadInstances();
     setEngineMode('local');
-    await new Promise(function(resolve){setTimeout(resolve,250);});
-    localStateChange(inst,action);
-    return {ok:true,local:true};
+    renderInstances();
+    return result;
   }
   return result;
 }
@@ -1110,8 +1132,10 @@ async function sendAction(inst,action,extra){
 function openTerminal(inst){
   $('modalInstName').textContent=inst.name||inst.id;
   const ip=(inst.ip&&String(inst.ip).indexOf('할당')<0)?inst.ip:'';
-  $('sshCmd').textContent=ip?('ssh ubuntu@'+ip):'ssh ubuntu@<서버 IP>';
-  $('sshPwd').textContent=inst.local?'로컬 엔진 인스턴스 · SSH 키 없음':'비밀번호 인증 비활성화';
+  const ports=String(inst.ports||'').replace(/->/g,'→');
+  $('sshCmd').textContent=ip?('ssh ubuntu@'+ip)
+    :(ports&&ports!=='—'?('공개 포트 '+ports+' · 주소 뒤에 포트를 붙여 접속'):'아직 공개 주소가 없어요');
+  $('sshPwd').textContent=inst.local?'연습 모드 서버 · 접속 비밀번호 없음':'비밀번호 인증 없음 (웹 터미널 사용)';
   $('termModal').hidden=false;
   log('터미널 접속 모달 열림: '+(inst.name||inst.id)+' ('+ip+')');
 }
@@ -1187,13 +1211,16 @@ async function runWebTermCommand(event){
         body:JSON.stringify({cmd:cmd})
       });
       data=result.data;
-      if(!result.ok&&result.status>=500){
-        setEngineMode('local');
-        data=localShell(cmd,inst);
-        if(!data)return;
-        termAppend('[백엔드 오류] 로컬 엔진으로 전환했어.\n');
-      }else if(!result.ok){
+      if(!result.ok){
         termAppend('[오류 '+(data.error||result.status)+'] '+(data.message||'')+'\n');
+        if(data.error==='backend_not_configured'){
+          // 연결이 끊긴 경우에만 연습 모드로 내려간다. 도커 오류 같은 5xx 를
+          // 성공한 척 가짜 셸로 감추지 않는다.
+          instances=loadInstances();
+          setEngineMode('local');
+          renderInstances();
+          termAppend('[알림] 연결된 서버가 끊겨 연습 모드로 돌아왔어요. 이 명령은 실제 서버에서 실행되지 않았어요.\n');
+        }
         return;
       }
     }
@@ -1489,7 +1516,8 @@ function saveCustomEndpoint(){
       if(token)sessionStorage.setItem(KEYS.token,token);else sessionStorage.removeItem(KEYS.token);
     }catch(e){}
     log('[설정 저장] '+(safe||'사이트 기본 서버')+(token?' · 토큰 사용':''));
-    toast('설정을 저장했어요');
+    toast('설정을 저장했어요 · 서버에 연결하는 중');
+    markConnecting();
     syncInstances(true);
     renderAdmin();
   });
@@ -1503,7 +1531,8 @@ function resetCustomEndpoint(){
     $('api-url').value='';
     $('api-token').value='';
     log('[설정 복원] 사이트 기본 서버를 씁니다.');
-    toast('기본 설정으로 되돌렸어요');
+    toast('기본 설정으로 되돌렸어요 · 서버에 연결하는 중');
+    markConnecting();
     syncInstances(true);
     renderAdmin();
   });

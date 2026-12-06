@@ -21,3 +21,4 @@ neoos-universal/
 Dockerfile
 docker-compose.yml
 .dockerignore
+.neoos_api_token

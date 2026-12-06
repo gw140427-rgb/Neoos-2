@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/instances/(.*)",
+      "destination": "/api/instances?__path=$1"
+    },
+    {
       "source": "/pricing",
       "destination": "/pricing/index.html"
     },
