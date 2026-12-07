@@ -16,6 +16,12 @@
 //   POST   /api/instances/{id}/start|stop|reboot|exec|extend
 //   DELETE /api/instances/{id}               -> destroy (protected ids refused)
 
+// The phone backend can take 10+ seconds to answer (it gathers docker stats
+// on a phone), and the proxy below waits up to 55s for it. Without an
+// explicit maxDuration the function is killed at the platform default long
+// before that, so /cloud can never see the real backend.
+export const config = { maxDuration: 60 };
+
 const SLUG = '[a-zA-Z0-9][a-zA-Z0-9_.-]{1,63}';
 const COLLECTION = /^\/api\/instances$/;
 const CLEANUP = /^\/api\/instances\/cleanup$/;

@@ -949,12 +949,19 @@ async function apiFetch(path,options){
   // 커스텀 엔드포인트(개발자 설정)에는 세션 토큰을 보내지 않는다.
   if(!endpointBase()&&window.NeoAuth&&NeoAuth.getAccessToken){
     try{
-      const sessionToken=await NeoAuth.getAccessToken();
+      // 토큰 조회가 영원히 안 끝나면 동기화 전체가 '확인 중'에 멈춘다.
+      // 10초 안에 안 오면 토큰 없이 진행한다(게이트웨이가 401로 알려 준다).
+      const sessionToken=await Promise.race([
+        NeoAuth.getAccessToken(),
+        new Promise(function(resolve){setTimeout(function(){resolve(null);},10000);})
+      ]);
       if(sessionToken)opts.headers.Authorization='Bearer '+sessionToken;
     }catch(e){}
   }
   const controller=new AbortController();
-  const timer=setTimeout(function(){controller.abort();},7000);
+  // 폰 백엔드는 도커 통계를 모으느라 응답에 10초 넘게 걸릴 수 있다.
+  // 예전 7초 제한은 백엔드가 건강해도 매번 시간 초과로 끊어 버렸다.
+  const timer=setTimeout(function(){controller.abort();},30000);
   opts.signal=controller.signal;
   try{
     const response=await fetch(endpointBase()+path,opts);
@@ -1000,6 +1007,7 @@ function describeError(result){
 async function syncInstances(silent){
   if(syncInFlight)return;
   syncInFlight=true;
+  try{
   if(authState!=='in'&&!endpointBase()){
     // 로그인 확인 전·미로그인: 게이트웨이가 어차피 401이라 부르지 않는다.
     // (내 서버를 직접 설정한 경우에는 사이트 로그인 없이도 확인한다.)
@@ -1041,8 +1049,12 @@ async function syncInstances(silent){
   }
   $('refreshBtn').textContent='🔄 새로고침';
   renderInstances();
-  syncInFlight=false;
   renderAuthGate();
+  }finally{
+    // 어떤 경로로 끝나든 동기화 잠금은 반드시 풀린다.
+    // 잠금이 남으면 이후 자동·수동 새로고침이 전부 무반응이 된다.
+    syncInFlight=false;
+  }
 }
 
 /* ---------------- local engine (no backend required) ---------------- */
