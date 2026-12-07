@@ -198,7 +198,7 @@ class PodroidPanelTests(unittest.TestCase):
         # and the numbers land on a following list.
         self._reset_metrics_cache()
         fake = FakeDocker(
-            rows=[row(), row(cid="ddddeeeeffff", name="box", ports="", labels="")],
+            rows=[row(), row(cid="ddddeeeeffff", name="box", ports="", labels="com.docker.compose.project=neoos-2,com.docker.compose.service=box")],
             stats={"aaaabbbbcccc": {"cpu": "2.34%", "mem": "12MiB / 512MiB"}},
         )
         with self.panel(fake):
@@ -221,6 +221,25 @@ class PodroidPanelTests(unittest.TestCase):
         with self.panel(fake):
             payload = self._list_until(lambda p: p["instances"][0]["ip"] == "172.17.0.5")
         self.assertEqual(payload["instances"][0]["ip"], "172.17.0.5")
+
+    def test_listing_hides_unlabelled_transient_containers(self):
+        # Image builds run their steps in short-lived, auto-named
+        # containers with no labels at all. They used to leak into the
+        # console list and vanish on the next refresh, looking like
+        # servers appearing and disappearing.
+        self._reset_metrics_cache()
+        fake = FakeDocker(
+            rows=[
+                row(),
+                row(cid="eeeeffff0000", name="peaceful_fermi", labels=""),
+            ]
+        )
+        with self.panel(fake):
+            status, _, body = self.request(headers=AUTH)
+        payload = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["containers"], 1)
+        self.assertEqual([item["name"] for item in payload["instances"]], ["guest-one"])
 
     def test_listing_survives_a_stats_failure(self):
         self._reset_metrics_cache()

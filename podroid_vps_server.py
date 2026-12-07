@@ -421,6 +421,25 @@ def row_labels(row: list) -> dict:
     return parse_labels(row[7] if len(row) > 7 else "")
 
 
+COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
+
+
+def panel_visible(row: list) -> bool:
+    """Whether the console list shows this container at all.
+
+    The list used to show every container on the phone, which meant
+    image builds leaked in: each build step runs in a short-lived,
+    auto-named container, so the list churned on every refresh and
+    junk like 'peaceful_fermi' looked like a server. The console is a
+    VPS panel, not a Docker dashboard — it shows guests and the
+    compose stack that runs the panel itself, nothing else. Hidden
+    containers still exist on the phone; actions and the reaper keep
+    working off the full list.
+    """
+    labels = row_labels(row)
+    return labels.get(MANAGED_LABEL) == MANAGED_VALUE or COMPOSE_PROJECT_LABEL in labels
+
+
 def used_host_ports(rows: list) -> set:
     ports = set()
     for row in rows:
@@ -792,7 +811,8 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, subprocess.SubprocessError) as exc:
             self.docker_failed(exc)
             return
-        stats, ips = metrics_snapshot(rows)
+        visible = [row for row in rows if panel_visible(row)]
+        stats, ips = metrics_snapshot(visible)
         now = time.time()
         guests = [row for row in rows if row_labels(row).get(MANAGED_LABEL) == MANAGED_VALUE]
         self.send_json(
@@ -806,8 +826,8 @@ class Handler(BaseHTTPRequestHandler):
                 # Slots count guest containers only: the phone's own containers
                 # must not eat a visitor's slot.
                 "capacity": {"used": len(guests), "max": MAX_CONTAINERS},
-                "containers": len(rows),
-                "instances": [instance_view(row, stats, now, ips) for row in rows],
+                "containers": len(visible),
+                "instances": [instance_view(row, stats, now, ips) for row in visible],
             },
         )
 
