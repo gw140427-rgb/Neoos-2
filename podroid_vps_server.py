@@ -311,6 +311,53 @@ def container_ips(rows: list) -> dict:
     return ips
 
 
+# -- list metrics cache ------------------------------------------------------
+# `docker stats` costs ~10s on the phone and the inspect for IPs adds more,
+# so the list endpoint must not pay that price on every request. Stats and
+# IPs refresh in a background thread and the list serves the last snapshot;
+# numbers can lag one refresh behind, which the UI already tolerates (it
+# renders "—" for a container with no stats yet).
+
+METRICS_TTL_SECONDS = 15.0
+_metrics_lock = threading.Lock()
+_metrics_cache = {"stats": {}, "ips": {}, "at": 0.0}
+_metrics_refreshing = False
+
+
+def _refresh_metrics(rows: list) -> None:
+    global _metrics_refreshing
+    try:
+        stats = container_stats()
+        ips = container_ips(rows)
+        with _metrics_lock:
+            _metrics_cache["stats"] = stats
+            _metrics_cache["ips"] = ips
+            _metrics_cache["at"] = time.time()
+    finally:
+        with _metrics_lock:
+            _metrics_refreshing = False
+
+
+def metrics_snapshot(rows: list) -> tuple:
+    """Last known (stats, ips); starts a background refresh when stale."""
+    global _metrics_refreshing
+    with _metrics_lock:
+        stale = time.time() - _metrics_cache["at"] > METRICS_TTL_SECONDS
+        start = stale and not _metrics_refreshing
+        if start:
+            _metrics_refreshing = True
+        stats = _metrics_cache["stats"]
+        ips = _metrics_cache["ips"]
+    if start:
+        threading.Thread(
+            target=_refresh_metrics,
+            args=(rows,),
+            name="neoos-metrics-refresh",
+            daemon=True,
+        ).start()
+    return stats, ips
+
+
 def row_labels(row: list) -> dict:
     return parse_labels(row[7] if len(row) > 7 else "")
 
@@ -686,8 +733,7 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, subprocess.SubprocessError) as exc:
             self.docker_failed(exc)
             return
-        stats = container_stats()
-        ips = container_ips(rows)
+        stats, ips = metrics_snapshot(rows)
         now = time.time()
         guests = [row for row in rows if row_labels(row).get(MANAGED_LABEL) == MANAGED_VALUE]
         self.send_json(
