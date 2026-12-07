@@ -2,9 +2,17 @@
 #
 # Ubuntu 26.04 LTS plus what a fresh little server is expected to have:
 # an SSH server (key-only, port 2222), curl, iproute2, ping and DNS
-# tools. The entrypoint starts sshd and then runs the command the panel
-# passes (sleep infinity), so the container stays up for the web
-# terminal and, where the network allows it, SSH.
+# tools — and a dev base (Node.js, Python 3, git) so today's CLI agent
+# tools can be installed inside the guest right away, instead of the
+# panel pre-installing any specific one. The entrypoint starts sshd
+# and then runs the command the panel passes (sleep infinity), so the
+# container stays up for the web terminal and, where the network
+# allows it, SSH.
+#
+# No USER directive on purpose: inside the guest you are root (the
+# Docker default). That root is contained — the panel runs guests
+# with all capabilities dropped, no-new-privileges and hard CPU /
+# memory / PID limits, so it never reaches the phone itself.
 #
 # Build it on the phone once (and after changing this file):
 #   docker build -t neoos-guest:latest docker/guest
@@ -23,7 +31,17 @@ RUN apt-get update \
         iputils-ping \
         dnsutils \
         procps \
-    && rm -rf /var/lib/apt/lists/*
+        git \
+        nodejs \
+        npm \
+        python3 \
+        python3-pip \
+        python3-venv \
+        pipx \
+    && rm -rf /var/lib/apt/lists/* \
+    && printf '%s\n' \
+        'NeoOS 게스트 서버예요. 이 서버 안에서는 루트(root) 권한으로 실행됩니다.' \
+        > /etc/motd
 
 # Key-only SSH on an unprivileged port: password login stays off, and
 # 2222 keeps sshd working under the panel's drop-all-capabilities rule

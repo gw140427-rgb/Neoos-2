@@ -1145,7 +1145,7 @@ function openWebTerminal(inst){
   $('webTermInst').textContent=label;
   const port=inst.ports&&inst.ports!=='—'?('· 공개 포트 '+String(inst.ports).replace(/->/g,'→')+' '):'';
   $('webTermMeta').textContent='상태 '+(inst.state||'unknown')+' '+port+'· '+(
-    engine.mode==='api'?'명령은 실제 서버에서 실행돼.':'연습 모드라 정해진 명령만 동작해.'
+    engine.mode==='api'?'명령은 실제 서버에서 루트 권한으로 실행돼.':'연습 모드라 정해진 명령만 동작해.'
   );
   $('webTermOut').textContent='# '+label+' 웹 터미널 준비 완료 · help 로 명령 목록 보기\n';
   $('webTermCmd').value='';
@@ -1482,7 +1482,7 @@ async function deploy(){
     saveInstances(instances);
     log('[만들기 완료] '+(inst.name||name)+' · '+(inst.spec||'')+' · '+(inst.storage||''));
     $('doneTitle').textContent='🎉 서버가 만들어졌어요';
-    $('doneText').textContent=(inst.name||name)+' 서버가 준비됐어요. 사양은 '+(inst.spec||(cpu+' vCPU · '+memText))+' · 저장 '+(inst.storage||(disk+'GB'))+'예요.'+(localDeploy?' (연습 모드 · 이 기기에서만)':'');
+    $('doneText').textContent=(inst.name||name)+' 서버가 준비됐어요. 사양은 '+(inst.spec||(cpu+' vCPU · '+memText))+' · 저장 '+(inst.storage||(disk+'GB'))+'예요.'+(localDeploy?' (연습 모드 · 이 기기에서만)':' 서버 안에서는 루트 권한으로 쓸 수 있어요.');
     const note=$('doneNote');
     if(note){
       note.hidden=!notice;

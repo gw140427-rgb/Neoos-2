@@ -269,6 +269,8 @@ class PodroidPanelTests(unittest.TestCase):
         self.assertEqual(run[-3], podroid_vps_server.GUEST_IMAGE)
         payload = json.loads(body)
         self.assertEqual(payload["instance"]["os"], "Ubuntu 26.04 LTS")
+        # Inside the guest you are root; the promise is guests-only.
+        self.assertEqual(payload["instance"]["user"], "root")
 
     def test_public_free_slot_spec_matches_the_console(self):
         self.assertEqual(podroid_vps_server.CPU_LIMIT, "1")

@@ -491,6 +491,12 @@ def instance_view(row: list, stats: dict, now: float | None = None, ips: dict | 
         # It is a phone-local address — reachable from the phone/LAN via
         # the published host port, never a public IP (carrier CGNAT).
         "ip": internal_ip or "할당 없음 (Podroid 로컬)",
+        # Guests run as root inside their own container (the Docker
+        # default — the guest image has no USER directive). That root is
+        # contained by the create-time isolation: cap-drop=ALL,
+        # no-new-privileges and the CPU/memory/PID caps. Anything that
+        # is not a NeoOS guest gets no such promise (None).
+        "user": "root" if labels.get(MANAGED_LABEL) == MANAGED_VALUE else None,
         "ports": normalize_ports(ports) or "—",
         "region": NODE_NAME,
         "storage": f"{volume}GB 저장공간" if volume and volume.isdigit() else "컨테이너 레이어",
