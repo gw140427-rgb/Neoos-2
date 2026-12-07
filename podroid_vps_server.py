@@ -267,21 +267,79 @@ def guest_build_context() -> str:
     return str(Path(__file__).resolve().parent / "docker" / "guest")
 
 
-def ensure_guest_image() -> None:
-    """Build the prepared guest image if the phone does not have it yet.
+# -- guest image readiness ---------------------------------------------------
+# The guest image is a local-only tag: it cannot be pulled, so a missing
+# image is built from the bundled context. That build takes minutes on
+# the phone — far past the console's request timeout — so create must
+# never build inline: a create that "waits" for the build dies at the
+# gateway long before the container runs, and the guest simply never
+# appears. Instead the build runs in a background thread and create
+# refuses fast with guest_image_building until the image is ready.
 
-    A local-only tag cannot be pulled, so a missing image is built from
-    the bundled context. The build context is streamed to the daemon, so
-    this also works when the panel itself runs in a container with the
-    Docker socket mounted. Raises like docker() does; the caller turns
-    that into the usual docker_error response.
-    """
+GUEST_IMAGE_CHECK_TTL = 30.0
+_guest_image_lock = threading.Lock()
+_guest_image = {"state": "unknown", "error": None, "at": 0.0}
+
+
+def _guest_image_inspect_ok() -> bool:
     try:
-        docker(["image", "inspect", GUEST_IMAGE], timeout=30)
-        return
+        docker(["image", "inspect", GUEST_IMAGE], timeout=15)
+        return True
     except (OSError, subprocess.SubprocessError):
-        pass
-    docker(["build", "-t", GUEST_IMAGE, guest_build_context()], timeout=900)
+        return False
+
+
+def guest_image_state() -> str:
+    """'ready' | 'building' | 'missing' — cached inspect, never builds."""
+    with _guest_image_lock:
+        state = _guest_image["state"]
+        fresh = time.time() - _guest_image["at"] < GUEST_IMAGE_CHECK_TTL
+    if state == "building":
+        return "building"
+    if state in ("ready", "missing") and fresh:
+        return state
+    ok = _guest_image_inspect_ok()
+    with _guest_image_lock:
+        # A build may have started while the inspect ran; don't undo it.
+        if _guest_image["state"] == "building":
+            return "building"
+        _guest_image["state"] = "ready" if ok else "missing"
+        _guest_image["at"] = time.time()
+        return _guest_image["state"]
+
+
+def _build_guest_image_worker() -> None:
+    try:
+        docker(["build", "-t", GUEST_IMAGE, guest_build_context()], timeout=1800)
+        error = None
+    except (OSError, subprocess.SubprocessError) as exc:
+        error = str(exc)
+    with _guest_image_lock:
+        _guest_image["state"] = "ready" if error is None else "missing"
+        _guest_image["error"] = error
+        _guest_image["at"] = time.time()
+
+
+def ensure_guest_image_async() -> str:
+    """'ready' to proceed, 'building' while the phone builds the image.
+
+    Starts the one-time background build when the image is missing.
+    A failed build drops back to 'missing', so the next create retries
+    instead of wedging on a stale 'building' forever.
+    """
+    if guest_image_state() == "ready":
+        return "ready"
+    with _guest_image_lock:
+        if _guest_image["state"] == "building":
+            return "building"
+        _guest_image["state"] = "building"
+        _guest_image["at"] = time.time()
+    threading.Thread(
+        target=_build_guest_image_worker,
+        name="neoos-guest-build",
+        daemon=True,
+    ).start()
+    return "building"
 
 
 def container_ips(rows: list) -> dict:
@@ -742,6 +800,7 @@ class Handler(BaseHTTPRequestHandler):
                 "provider": "podroid",
                 "node": NODE_NAME,
                 "region": NODE_NAME,
+                "guest_image": guest_image_state(),
                 "max_containers": MAX_CONTAINERS,
                 # Slots count guest containers only: the phone's own containers
                 # must not eat a visitor's slot.
@@ -922,8 +981,16 @@ class Handler(BaseHTTPRequestHandler):
             "sleep",
             "infinity",
         ]
+        if ensure_guest_image_async() != "ready":
+            self.send_json(
+                503,
+                {
+                    "error": "guest_image_building",
+                    "message": "게스트 이미지를 폰에서 만드는 중이에요. 처음 한 번만 시간이 걸려요. 잠시 뒤 다시 눌러 주세요.",
+                },
+            )
+            return
         try:
-            ensure_guest_image()
             docker(command, timeout=180)
         except (OSError, subprocess.SubprocessError) as exc:
             self.docker_failed(exc)

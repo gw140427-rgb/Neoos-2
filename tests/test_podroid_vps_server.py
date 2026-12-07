@@ -174,15 +174,35 @@ class PodroidPanelTests(unittest.TestCase):
         self.assertEqual(status, 200)
 
     # -- listing ------------------------------------------------------------
+    def _reset_metrics_cache(self):
+        with podroid_vps_server._metrics_lock:
+            podroid_vps_server._metrics_cache.update({"stats": {}, "ips": {}, "at": 0.0})
+            podroid_vps_server._metrics_refreshing = False
+
+    def _list_until(self, predicate):
+        """Poll the list until the background metrics refresh lands."""
+        deadline = time.time() + 5
+        payload = None
+        while time.time() < deadline:
+            status, _, body = self.request(headers=AUTH)
+            self.assertEqual(status, 200)
+            payload = json.loads(body)
+            if predicate(payload):
+                return payload
+            time.sleep(0.05)
+        return payload
+
     def test_listing_merges_stats_ports_and_capacity(self):
+        # Stats/IPs are served from a background-refreshed cache (docker
+        # stats costs ~10s on the phone), so the first list may show "—"
+        # and the numbers land on a following list.
+        self._reset_metrics_cache()
         fake = FakeDocker(
             rows=[row(), row(cid="ddddeeeeffff", name="box", ports="", labels="")],
             stats={"aaaabbbbcccc": {"cpu": "2.34%", "mem": "12MiB / 512MiB"}},
         )
         with self.panel(fake):
-            status, _, body = self.request(headers=AUTH)
-        payload = json.loads(body)
-        self.assertEqual(status, 200)
+            payload = self._list_until(lambda p: p["instances"][0]["cpu"] == "2.34%")
         self.assertEqual(payload["capacity"], {"used": 1, "max": 4})
         self.assertEqual(payload["containers"], 2)
         first, second = payload["instances"]
@@ -196,13 +216,14 @@ class PodroidPanelTests(unittest.TestCase):
         self.assertIn("stats", " ".join(call[1] for call in fake.calls))
 
     def test_listing_shows_the_internal_ip(self):
+        self._reset_metrics_cache()
         fake = FakeDocker([row()], ips={"aaaabbbbcccc": "172.17.0.5"})
         with self.panel(fake):
-            status, _, body = self.request(headers=AUTH)
-        self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body)["instances"][0]["ip"], "172.17.0.5")
+            payload = self._list_until(lambda p: p["instances"][0]["ip"] == "172.17.0.5")
+        self.assertEqual(payload["instances"][0]["ip"], "172.17.0.5")
 
     def test_listing_survives_a_stats_failure(self):
+        self._reset_metrics_cache()
         fake = FakeDocker([row()], stats={"aaaabbbbcccc": {"cpu": "1%", "mem": "8MiB / 512MiB"}})
         fake.fail_on = {"stats"}
         with self.panel(fake):
@@ -249,12 +270,30 @@ class PodroidPanelTests(unittest.TestCase):
         expires = [item for item in run if item.startswith("neoos.expires_at=")][0]
         self.assertAlmostEqual(int(expires.split("=", 1)[1]), int(time.time()) + 1800, delta=5)
 
-    def test_create_uses_the_guest_image_and_builds_it_when_missing(self):
-        # The guest image is a local tag: with `image inspect` failing,
-        # create must build it first and then run exactly that image.
+    def test_create_waits_for_the_guest_image_instead_of_building_inline(self):
+        # The guest image is a local tag, and building it takes minutes on
+        # the phone — far past the console's request timeout. Create must
+        # refuse fast with guest_image_building, build in the background,
+        # and only run the guest once the image is ready. (The old inline
+        # build is how created guests used to vanish: the request timed
+        # out long before the container ever ran.)
         fake = FakeDocker()
         fake.fail_on = {"image"}
+        podroid_vps_server._guest_image.update({"state": "unknown", "error": None, "at": 0.0})
         with self.panel(fake):
+            status, _, body = self.request(
+                "POST",
+                "/api/instances",
+                {"name": "guest-two", "os": "ubuntu"},
+                headers=self.authed(),
+            )
+            self.assertEqual(status, 503, body)
+            self.assertEqual(json.loads(body)["error"], "guest_image_building")
+            deadline = time.time() + 5
+            while podroid_vps_server.guest_image_state() != "ready" and time.time() < deadline:
+                time.sleep(0.05)
+            self.assertEqual(podroid_vps_server.guest_image_state(), "ready")
+            fake.fail_on = set()
             status, _, body = self.request(
                 "POST",
                 "/api/instances",
