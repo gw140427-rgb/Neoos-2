@@ -224,9 +224,14 @@ export default async function handler(req, res) {
   try {
     const response = await fetch(`${BACKEND_URL}${path}`, init);
     const responseText = await response.text();
+    // Distinct from backend_not_configured (env unset, a permanent
+    // config state): the backend is configured but unreachable right
+    // now — phone asleep, tunnel down. The console keeps showing the
+    // last real list for this code instead of dropping to practice
+    // mode and making real servers vanish.
     const localFallback = () => res.status(method === 'GET' ? 200 : 503).json({
-      error: 'backend_not_configured',
-      message: 'Podroid 백엔드에 연결할 수 없어. 콘솔이 로컬 엔진으로 전환합니다.'
+      error: 'backend_unreachable',
+      message: 'Podroid 백엔드에 연결할 수 없어요.'
     });
     // A JSON body means the real backend answered: pass its status and
     // payload through untouched, errors included (capacity_full,
@@ -248,8 +253,8 @@ export default async function handler(req, res) {
     const timedOut = err && (err.name === 'AbortError' || err.name === 'TimeoutError');
     if (method === 'GET') {
       return res.status(200).json({
-        error: 'backend_not_configured',
-        message: 'Podroid 백엔드에 연결할 수 없어. 콘솔이 로컬 엔진으로 전환합니다.'
+        error: 'backend_unreachable',
+        message: 'Podroid 백엔드에 연결할 수 없어요.'
       });
     }
     return res.status(timedOut ? 504 : 502).json({

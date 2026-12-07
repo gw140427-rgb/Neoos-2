@@ -117,6 +117,7 @@ INSTANCE_PRESETS = {
     "podroid-guest": {"cpu": 1, "memory_mb": 512},  # legacy default / free slot
     "free": {"cpu": 1, "memory_mb": 512},
     "starter": {"cpu": 1, "memory_mb": 1024},
+    "balanced": {"cpu": 2, "memory_mb": 1024},
     "standard": {"cpu": 2, "memory_mb": 2048},
     "performance": {"cpu": 4, "memory_mb": 4096},
 }
