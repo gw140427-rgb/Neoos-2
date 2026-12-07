@@ -88,10 +88,11 @@ button.send:disabled{opacity:.45;cursor:wait}
   </header>
 
   <h1>🤖 Neo 모델에게 물어보기</h1>
-  <p class="sub">Neo-1 Plus와 Neo-1 중 골라 대화할 수 있어요. 모델 서버가 연결되면 실시간으로 답하고, 연결되지 않으면 기기 안의 오프라인 응답으로 바로 대화할 수 있어요.</p>
+  <p class="sub">Neo-2.0·Neo-2.0 Mini·Neo-1 Plus·Neo-1 중 골라 대화할 수 있어요. 모델 서버가 연결되면 실시간으로 답하고, 연결되지 않으면 기기 안의 오프라인 응답으로 바로 대화할 수 있어요.</p>
   <div class="bar">
     <span class="status" id="status"><i></i><span id="statusText">서버 확인 중…</span></span>
     <button type="button" class="clear mpick" data-model="neo-2.0">Neo-2.0</button>
+    <button type="button" class="clear mpick" data-model="neo-2.0-mini">Neo-2.0 Mini</button>
     <button type="button" class="clear mpick" data-model="neo-1-plus">Neo-1 Plus</button>
     <button type="button" class="clear mpick" data-model="neo-1">Neo-1</button>
     <button type="button" class="clear" id="clearBtn">대화 지우기</button>
@@ -151,6 +152,7 @@ var statusText = document.getElementById('statusText');
 var chatHistory = [];
 var MODELS = {
   'neo-2.0': 'Neo-2.0',
+  'neo-2.0-mini': 'Neo-2.0 Mini',
   'neo-1-plus': 'Neo-1 Plus',
   'neo-1': 'Neo-1'
 };

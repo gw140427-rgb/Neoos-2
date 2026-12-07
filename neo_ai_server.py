@@ -36,7 +36,7 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 # Model ids offered by the /ai page. Order is what /health reports.
-PICKER_MODELS = ("neo-2.0", "neo-1-plus", "neo-1")
+PICKER_MODELS = ("neo-2.0", "neo-2.0-mini", "neo-1-plus", "neo-1")
 DEFAULT_MODEL = "neo-2.0"
 
 # A local Ollama exposes the OpenAI-compatible API here, so the same client
