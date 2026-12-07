@@ -144,6 +144,10 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
       <div class="code"><span>git clone https://github.com/gw140427-rgb/Neoos-2.git &amp;&amp; cd Neoos-2 &amp;&amp; cp .env.example .env</span><button type="button" data-copy="git clone https://github.com/gw140427-rgb/Neoos-2.git && cd Neoos-2 && cp .env.example .env">복사</button></div>
       <div class="code"><span>NEOOS_API_TOKEN=토큰</span><button type="button" data-copy="NEOOS_API_TOKEN=토큰">복사</button></div>
       <ul class="diag">
+        <li><b>1단계 · 준비 (MCP 토큰)</b> — <b>NEOOS_MCP_TOKEN</b>도 필수값이에요. 비어 있으면 compose가 <span class="mono">required variable ... is missing a value</span> 오류를 내고 시작조차 안 해요. 이건 새로 정하는 값이라 아무 긴 문자열이면 되고, 아래 <b>sed 방식</b>으로 자동 생성해서 넣을 수도 있어요.</li>
+      </ul>
+      <div class="code"><span>NEOOS_MCP_TOKEN=토큰</span><button type="button" data-copy="NEOOS_MCP_TOKEN=토큰">복사</button></div>
+      <ul class="diag">
         <li><b>1단계 · 준비 (ngrok)</b> — <a href="https://dashboard.ngrok.com" target="_blank" rel="noopener">ngrok 대시보드</a>에서 <b>Authtoken</b>과 무료 <b>고정 도메인</b>(Domains 메뉴)을 확인해서 <span class="mono">.env</span>에 넣어요. 토큰이 없으면 터널 컨테이너가 뜨지 않아요.</li>
       </ul>
       <div class="code"><span>NGROK_AUTHTOKEN=토큰</span><button type="button" data-copy="NGROK_AUTHTOKEN=토큰">복사</button></div>
@@ -170,6 +174,30 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
         <li><b>터널만 따로 켤 때</b> — 기본 절차는 위 <b>compose</b> 방식이에요. 다만 백엔드(<b>neoos-api</b>)는 이미 떠 있고 <b>터널만 꺼졌을 때</b>는 아래 명령 하나로 ngrok만 다시 켤 수 있어요.</li>
       </ul>
       <div class="code"><span>docker run -d --name ngrok --network host -e NGROK_AUTHTOKEN=토큰 ngrok/ngrok:latest http 8000 --domain=detonator-grooving-evolve.ngrok-free.dev</span><button type="button" data-copy="docker run -d --name ngrok --network host -e NGROK_AUTHTOKEN=토큰 ngrok/ngrok:latest http 8000 --domain=detonator-grooving-evolve.ngrok-free.dev">복사</button></div>
+      <ul class="diag">
+        <li><b>✏️ nano 저장이 안 될 때 (sed 방식)</b> — 폰에서는 nano에서 값을 고쳐도 저장이 안 되는 경우가 있어요. 그럴 땐 편집기 대신 아래 명령으로 <span class="mono">.env</span>를 직접 고치면 돼요. 첫 번째 명령은 <b>NEOOS_MCP_TOKEN</b>을 무작위 문자열로 자동 생성해서 넣고, 두 번째는 <b>NEOOS_API_TOKEN</b>에 본인 토큰을 넣는 거예요.</li>
+      </ul>
+      <div class="code"><span>sed -i "s/^NEOOS_MCP_TOKEN=.*/NEOOS_MCP_TOKEN=$(tr -dc 'a-zA-Z0-9' &lt; /dev/urandom | head -c 40)/" .env</span><button type="button" data-copy="sed -i &quot;s/^NEOOS_MCP_TOKEN=.*/NEOOS_MCP_TOKEN=$(tr -dc 'a-zA-Z0-9' &lt; /dev/urandom | head -c 40)/&quot; .env">복사</button></div>
+      <div class="code"><span>sed -i "s/^NEOOS_API_TOKEN=.*/NEOOS_API_TOKEN=토큰값/" .env</span><button type="button" data-copy="sed -i &quot;s/^NEOOS_API_TOKEN=.*/NEOOS_API_TOKEN=토큰값/&quot; .env">복사</button></div>
+      <ul class="diag">
+        <li>다 넣었는지는 이 명령으로 확인해요. <b>아무것도 안 나오면</b> 두 필수값이 다 찬 거예요.</li>
+      </ul>
+      <div class="code"><span>grep -E '^(NEOOS_API_TOKEN|NEOOS_MCP_TOKEN)=$' .env</span><button type="button" data-copy="grep -E '^(NEOOS_API_TOKEN|NEOOS_MCP_TOKEN)=$' .env">복사</button></div>
+      <ul class="diag">
+        <li><b>🛠️ 자주 나는 오류와 해결</b></li>
+        <li><b>컨테이너 이름 충돌</b> — <span class="mono">The container name "/ngrok" is already in use</span>라고 나오면, 예전에 수동으로 띄운 컨테이너가 남아 있는 거예요. 지우고 다시 올리면 돼요. <span class="mono">neoos-api</span>도 같은 방식이에요.</li>
+      </ul>
+      <div class="code"><span>docker rm -f ngrok</span><button type="button" data-copy="docker rm -f ngrok">복사</button></div>
+      <div class="code"><span>docker compose up -d</span><button type="button" data-copy="docker compose up -d">복사</button></div>
+      <ul class="diag">
+        <li><b>.env 빈 값</b> — <span class="mono">required variable ... is missing a value</span>라고 나오면 필수값이 비어 있는 거예요. 위 <b>sed 방식</b>으로 채우고 확인 명령까지 돌린 뒤 다시 실행해요.</li>
+        <li><b>ERR_NGROK_8012</b> — 터널은 살아 있는데 그 뒤의 백엔드(8000번 포트)가 안 떠 있는 상태예요. 아래 명령으로 <b>neoos-api</b>가 떠 있는지 확인하고, 없으면 <span class="mono">docker compose up -d</span>로 올리면 돼요.</li>
+      </ul>
+      <div class="code"><span>docker ps</span><button type="button" data-copy="docker ps">복사</button></div>
+      <ul class="diag">
+        <li><b>ERR_NGROK_3200</b> — 터널 자체가 오프라인인 상태예요. <span class="mono">docker compose ps</span>와 <span class="mono">docker compose logs ngrok</span>으로 ngrok 컨테이너가 떠 있는지, 토큰 오류가 있는지 확인해요.</li>
+        <li><b>🔁 껐다 켤 때</b> — compose에 자동 재시작 정책이 들어 있어서, 폰을 껐다 켜도 <b>Podroid만 켜면</b> 컨테이너가 알아서 다시 떠요. 따로 명령을 칠 필요가 없어요.</li>
+      </ul>
       <p style="margin-top:10px;font-size:.82rem">✅ 터널 주소는 <b>ngrok 고정 도메인</b>이라 폰을 재부팅하거나 컨테이너를 다시 띄워도 <b>바뀌지 않아요</b>. <b>NEOOS_BACKEND_URL</b>은 처음 한 번만 넣으면 되고, 이후엔 다시 건드릴 필요가 없어요.</p>
     </div>
 
