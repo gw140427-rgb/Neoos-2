@@ -228,12 +228,20 @@ export default async function handler(req, res) {
       error: 'backend_not_configured',
       message: 'Podroid 백엔드에 연결할 수 없어. 콘솔이 로컬 엔진으로 전환합니다.'
     });
-    if (!response.ok || !responseText.trim()) return localFallback();
+    // A JSON body means the real backend answered: pass its status and
+    // payload through untouched, errors included (capacity_full,
+    // docker_error, container_not_found, ...). Translating those into
+    // backend_not_configured made the console report the wrong problem —
+    // and for actions it even faked a local-mode success. Only a non-JSON
+    // body (ngrok's HTML error page when the phone is offline) becomes
+    // the local-engine fallback signal.
+    let parsed = null;
     try {
-      JSON.parse(responseText);
+      parsed = JSON.parse(responseText);
     } catch (err) {
-      return localFallback();
+      parsed = null;
     }
+    if (!parsed || typeof parsed !== 'object') return localFallback();
     res.setHeader('Content-Type', 'application/json');
     return res.status(response.status).send(responseText);
   } catch (err) {
