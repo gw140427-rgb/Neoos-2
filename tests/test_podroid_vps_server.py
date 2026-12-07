@@ -37,9 +37,10 @@ def row(
 class FakeDocker:
     """Stands in for `subprocess.run`, so no Docker is needed to test."""
 
-    def __init__(self, rows=None, stats=None, exec_code=0, exec_out="ok\n", exec_err="", exec_error=None):
+    def __init__(self, rows=None, stats=None, ips=None, exec_code=0, exec_out="ok\n", exec_err="", exec_error=None):
         self.rows = [list(item) for item in (rows or [])]
         self.stats = stats or {}
+        self.ips = ips or {}
         self.exec_code = exec_code
         self.exec_out = exec_out
         self.exec_err = exec_err
@@ -66,7 +67,7 @@ class FakeDocker:
             mapping = cmd[cmd.index("-p") + 1]
             labels = ",".join(cmd[index + 1] for index, item in enumerate(cmd) if item == "--label")
             image = cmd[-3]
-            host_port = mapping.split(":")[0]
+            host_port, container_port = mapping.split(":")[:2]
             self.rows.append(
                 [
                     "c0ffee123456",
@@ -75,11 +76,18 @@ class FakeDocker:
                     image,
                     "1 second ago",
                     "Up 1 second",
-                    "0.0.0.0:%s->80/tcp" % host_port,
+                    "0.0.0.0:%s->%s/tcp" % (host_port, container_port),
                     labels,
                 ]
             )
             return done(cmd, "c0ffee1234567890\n")
+        if verb == "image":
+            return done(cmd)
+        if verb == "build":
+            return done(cmd, "built\n")
+        if verb == "inspect":
+            lines = ["%s|%s" % (part, self.ips[part]) for part in cmd if part in self.ips]
+            return done(cmd, "\n".join(lines))
         if verb in {"start", "stop", "restart"}:
             target = cmd[2]
             for item in self.rows:
@@ -187,6 +195,13 @@ class PodroidPanelTests(unittest.TestCase):
         self.assertTrue(second["protected"])
         self.assertIn("stats", " ".join(call[1] for call in fake.calls))
 
+    def test_listing_shows_the_internal_ip(self):
+        fake = FakeDocker([row()], ips={"aaaabbbbcccc": "172.17.0.5"})
+        with self.panel(fake):
+            status, _, body = self.request(headers=AUTH)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["instances"][0]["ip"], "172.17.0.5")
+
     def test_listing_survives_a_stats_failure(self):
         fake = FakeDocker([row()], stats={"aaaabbbbcccc": {"cpu": "1%", "mem": "8MiB / 512MiB"}})
         fake.fail_on = {"stats"}
@@ -216,7 +231,7 @@ class PodroidPanelTests(unittest.TestCase):
         payload = json.loads(body)
         self.assertEqual(status, 202, body)
         self.assertEqual(payload["instance"]["name"], "guest-two")
-        self.assertEqual(payload["instance"]["ports"], "8101->80/tcp")
+        self.assertEqual(payload["instance"]["ports"], "8101->2222/tcp")
         self.assertEqual(payload["capacity"], {"used": 1, "max": 4})
         run = [call for call in fake.calls if call[1] == "run"][0]
         for flag in (
@@ -229,10 +244,31 @@ class PodroidPanelTests(unittest.TestCase):
             self.assertIn(flag, run, flag)
         self.assertEqual(payload["instance"]["spec"], "1 vCPU / 512MB RAM")
         self.assertEqual(payload["instance_type"], "podroid-guest")
-        self.assertEqual(run[run.index("-p") + 1], "8101:80")
+        self.assertEqual(run[run.index("-p") + 1], "8101:2222")
         self.assertIn("neoos.managed=guest", run)
         expires = [item for item in run if item.startswith("neoos.expires_at=")][0]
         self.assertAlmostEqual(int(expires.split("=", 1)[1]), int(time.time()) + 1800, delta=5)
+
+    def test_create_uses_the_guest_image_and_builds_it_when_missing(self):
+        # The guest image is a local tag: with `image inspect` failing,
+        # create must build it first and then run exactly that image.
+        fake = FakeDocker()
+        fake.fail_on = {"image"}
+        with self.panel(fake):
+            status, _, body = self.request(
+                "POST",
+                "/api/instances",
+                {"name": "guest-two", "os": "ubuntu"},
+                headers=self.authed(),
+            )
+        self.assertEqual(status, 202, body)
+        verbs = [call[1] for call in fake.calls]
+        self.assertIn("build", verbs)
+        self.assertLess(verbs.index("build"), verbs.index("run"))
+        run = [call for call in fake.calls if call[1] == "run"][0]
+        self.assertEqual(run[-3], podroid_vps_server.GUEST_IMAGE)
+        payload = json.loads(body)
+        self.assertEqual(payload["instance"]["os"], "Ubuntu 26.04 LTS")
 
     def test_public_free_slot_spec_matches_the_console(self):
         self.assertEqual(podroid_vps_server.CPU_LIMIT, "1")
@@ -251,7 +287,7 @@ class PodroidPanelTests(unittest.TestCase):
             )
         self.assertEqual(status, 202, body)
         run = [call for call in fake.calls if call[1] == "run"][0]
-        self.assertEqual(run[run.index("-p") + 1], "8102:80")
+        self.assertEqual(run[run.index("-p") + 1], "8102:2222")
 
     def test_full_capacity_returns_429(self):
         rows = [row(cid="id000000000%d" % index, name="guest-%d" % index, ports="") for index in range(4)]
@@ -462,6 +498,19 @@ class PodroidPanelTests(unittest.TestCase):
         with self.panel(fake):
             status, _, _ = self.request("POST", "/api/instances/aaaabbbbcccc/exec", {"cmd": "ls"})
         self.assertEqual(status, 401)
+        self.assertFalse([call for call in fake.calls if call[1] == "exec"])
+
+    def test_exec_refuses_a_non_guest_container(self):
+        # The terminal is guest-only: the control plane ("box", no guest
+        # label) must stay unreachable even with a valid token.
+        fake = FakeDocker([row(cid="ddddeeeeffff", name="box", ports="", labels="")])
+        with self.panel(fake):
+            status, _, body = self.request(
+                "POST", "/api/instances/box/exec", {"cmd": "ls"}, headers=self.authed()
+            )
+        payload = json.loads(body)
+        self.assertEqual(status, 403)
+        self.assertEqual(payload["error"], "protected_container")
         self.assertFalse([call for call in fake.calls if call[1] == "exec"])
 
     # -- TTL ----------------------------------------------------------------

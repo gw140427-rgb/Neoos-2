@@ -33,6 +33,7 @@ import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 TOKEN = os.environ.get("NEOOS_API_TOKEN", "").strip()
 HOST = os.environ.get("HOST", "0.0.0.0")
@@ -79,17 +80,23 @@ NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,30}$")
 # Any container id or name accepted in a URL path segment.
 REF_RE = re.compile(r"^[a-zA-Z0-9_.-]{2,64}$")
 
-# Current stable images (2026-12): Ubuntu 26.04 LTS, Debian 13 Trixie,
-# Alpine latest 3.x. The console shows exactly these labels.
+# Every guest runs the one prepared guest image (Ubuntu 26.04 LTS with
+# sshd and basic tools baked in — see docker/guest/Dockerfile). A local
+# tag like this cannot be pulled, so a missing image is built on the
+# phone from the bundled context (ensure_guest_image below). The `os`
+# request field stays accepted for console compatibility; all three
+# values resolve to the guest image.
+GUEST_IMAGE = os.environ.get("NEOOS_GUEST_IMAGE", "neoos-guest:latest").strip() or "neoos-guest:latest"
 OS_IMAGES = {
-    "alpine": "alpine:latest",
-    "ubuntu": "ubuntu:26.04",
-    "debian": "debian:trixie-slim",
+    "alpine": GUEST_IMAGE,
+    "ubuntu": GUEST_IMAGE,
+    "debian": GUEST_IMAGE,
 }
 OS_LABELS = {
     "alpine": ("Alpine Linux", "🏔️"),
     "ubuntu": ("Ubuntu 26.04 LTS", "🐧"),
     "debian": ("Debian 13 Trixie", "🌀"),
+    "neoos-guest": ("Ubuntu 26.04 LTS", "🐧"),
 }
 
 # The public free slot: one vCPU and 512MB of RAM per guest. The console and
@@ -98,7 +105,9 @@ MEMORY_LIMIT = "512m"
 MEMORY_LABEL = "512MB"
 CPU_LIMIT = "1"
 PIDS_LIMIT = "64"
-CONTAINER_PORT = 80
+# The published host port (8101..8199) reaches the guest's SSH server:
+# the guest image runs key-only sshd on 2222 (see docker/guest/).
+CONTAINER_PORT = 2222
 PORT_RANGE = range(8101, 8200)
 
 # Sizes a visitor may ask for. Whatever is requested is clamped to the node's
@@ -243,6 +252,63 @@ def container_stats() -> dict:
             "mem": parts[2].strip() or "—",
         }
     return stats
+
+
+def guest_build_context() -> str:
+    """Directory holding the guest image's Dockerfile.
+
+    Lives next to this file in the repo (docker/guest/) — which is also
+    where it lands inside the backend image — and can be overridden for
+    unusual layouts.
+    """
+    configured = os.environ.get("NEOOS_GUEST_CONTEXT", "").strip()
+    if configured:
+        return configured
+    return str(Path(__file__).resolve().parent / "docker" / "guest")
+
+
+def ensure_guest_image() -> None:
+    """Build the prepared guest image if the phone does not have it yet.
+
+    A local-only tag cannot be pulled, so a missing image is built from
+    the bundled context. The build context is streamed to the daemon, so
+    this also works when the panel itself runs in a container with the
+    Docker socket mounted. Raises like docker() does; the caller turns
+    that into the usual docker_error response.
+    """
+    try:
+        docker(["image", "inspect", GUEST_IMAGE], timeout=30)
+        return
+    except (OSError, subprocess.SubprocessError):
+        pass
+    docker(["build", "-t", GUEST_IMAGE, guest_build_context()], timeout=900)
+
+
+def container_ips(rows: list) -> dict:
+    """Internal bridge IP per container id (12-char short form).
+
+    `docker ps` never shows IPs, so this is one extra inspect call for
+    every listed container. Best effort like container_stats(): any
+    failure degrades to {} and the views fall back to the "no address"
+    label instead of breaking the list. Host-network containers (the
+    control plane) have no bridge IP and stay unmapped on purpose.
+    """
+    ids = [row[0] for row in rows if row and row[0]]
+    if not ids:
+        return {}
+    fmt = "{{.Id}}|{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}"
+    try:
+        result = docker(["inspect", "--format", fmt, *ids], timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    ips = {}
+    for line in (result.stdout or "").splitlines():
+        cid, separator, ip = line.partition("|")
+        cid = cid.strip()
+        ip = ip.strip()
+        if separator and cid and ip:
+            ips[cid[:12]] = ip
+    return ips
 
 
 def row_labels(row: list) -> dict:
@@ -397,13 +463,14 @@ def expires_at(row: list) -> int | None:
     return value if value > 0 else None
 
 
-def instance_view(row: list, stats: dict, now: float | None = None) -> dict:
+def instance_view(row: list, stats: dict, now: float | None = None, ips: dict | None = None) -> dict:
     now = time.time() if now is None else now
     container_id, name, state, image, running_for, status, ports = row[:7]
     labels = row_labels(row)
     image_key = (image or "").split(":")[0].split("/")[-1]
     os_label, icon = OS_LABELS.get(image_key, (image or "Linux", "🧱"))
     metrics = stats.get(container_id, {})
+    internal_ip = (ips or {}).get(container_id)
     deadline = expires_at(row)
     ttl_left = max(0, int(deadline - now)) if deadline else None
     cpu = labels.get(CPU_LABEL) or CPU_LIMIT
@@ -419,7 +486,11 @@ def instance_view(row: list, stats: dict, now: float | None = None) -> dict:
         "icon": icon,
         "instance_type": labels.get(TYPE_LABEL, ""),
         "spec": f"{cpu_label(cpu)} vCPU / {memory} RAM",
-        "ip": "할당 없음 (Podroid 로컬)",
+        # The guest's real bridge IP when Docker reports one; only
+        # host-network containers (the control plane itself) have none.
+        # It is a phone-local address — reachable from the phone/LAN via
+        # the published host port, never a public IP (carrier CGNAT).
+        "ip": internal_ip or "할당 없음 (Podroid 로컬)",
         "ports": normalize_ports(ports) or "—",
         "region": NODE_NAME,
         "storage": f"{volume}GB 저장공간" if volume and volume.isdigit() else "컨테이너 레이어",
@@ -610,6 +681,7 @@ class Handler(BaseHTTPRequestHandler):
             self.docker_failed(exc)
             return
         stats = container_stats()
+        ips = container_ips(rows)
         now = time.time()
         guests = [row for row in rows if row_labels(row).get(MANAGED_LABEL) == MANAGED_VALUE]
         self.send_json(
@@ -623,7 +695,7 @@ class Handler(BaseHTTPRequestHandler):
                 # must not eat a visitor's slot.
                 "capacity": {"used": len(guests), "max": MAX_CONTAINERS},
                 "containers": len(rows),
-                "instances": [instance_view(row, stats, now) for row in rows],
+                "instances": [instance_view(row, stats, now, ips) for row in rows],
             },
         )
 
@@ -799,6 +871,7 @@ class Handler(BaseHTTPRequestHandler):
             "infinity",
         ]
         try:
+            ensure_guest_image()
             docker(command, timeout=180)
         except (OSError, subprocess.SubprocessError) as exc:
             self.docker_failed(exc)
@@ -812,7 +885,10 @@ class Handler(BaseHTTPRequestHandler):
         fresh = [row for row in reloaded if row[1] == name]
         used = len([row for row in reloaded if row_labels(row).get(MANAGED_LABEL) == MANAGED_VALUE]) or len(guests) + 1
         if fresh:
-            view = instance_view(fresh[0], container_stats())
+            # No stats here: `docker stats` costs ~10s on the phone and the
+            # console re-syncs the list (with live numbers) right after a
+            # create anyway. Metrics read "—" in this one response.
+            view = instance_view(fresh[0], {}, None, container_ips(reloaded))
         else:
             os_label, icon = OS_LABELS[os_choice]
             view = {
@@ -999,7 +1075,10 @@ class Handler(BaseHTTPRequestHandler):
         current = expires_at(target) or int(now)
         deadline = min(max(current, int(now)) + seconds, int(now) + MAX_TTL_SECONDS)
         set_ttl_override(target[0], deadline)
-        view = instance_view(target, container_stats(), now)
+        # Stats skipped for the same reason as in create: the deadline is
+        # what this response is about, and `docker stats` is ~10s of phone
+        # time. The console's next list sync carries live numbers again.
+        view = instance_view(target, {}, now, container_ips(rows))
         self.send_json(
             200,
             {
@@ -1048,6 +1127,21 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(404, {"error": "container_not_found", "id": ref})
             return
         name = target[1]
+        reason = protection_reason(target)
+        if reason is not None:
+            # The web terminal is a guest-only door, exactly like
+            # stop/delete/extend: the control plane and any container
+            # NeoOS did not create stay unreachable from here.
+            self.send_json(
+                403,
+                {
+                    "error": "protected_container",
+                    "id": name,
+                    "reason": reason,
+                    "message": "NeoOS가 관리하는 게스트 컨테이너에서만 명령을 실행할 수 있어.",
+                },
+            )
+            return
         if STATE_MAP.get((target[2] or "").lower()) != "running":
             self.send_json(409, {"error": "container_not_running", "id": name})
             return
