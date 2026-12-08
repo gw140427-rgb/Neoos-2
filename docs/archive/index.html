@@ -229,10 +229,10 @@ var I18N = {
     document.documentElement.lang = lang === "en" ? "en" : "ko";
     document.title = lang === "en" ? "Archive · NeoOS Classic & Early Works" : "전시관 · NeoOS Classic과 초기작";
     btn.textContent = lang === "en" ? "한국어" : "EN";
-    try { localStorage.setItem("archive-lang", lang); } catch (e) {}
+    try { localStorage.setItem("neoos-lang", lang); } catch (e) {}
   }
   var saved = "ko";
-  try { saved = localStorage.getItem("archive-lang") || "ko"; } catch (e) {}
+  try { saved = localStorage.getItem("neoos-lang") || "ko"; } catch (e) {}
   if (saved === "en") setLang("en");
   btn.addEventListener("click", function () {
     setLang(document.documentElement.lang === "en" ? "ko" : "en");
