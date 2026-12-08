@@ -1,0 +1,5 @@
+# Files not needed in the Debian bridge image
+__pycache__/
+*.py[cod]
+.env
+.git/

@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">PhoneBridge</string>
+    <string name="accessibility_description">Allows explicitly enabled, authenticated remote commands such as tap, swipe, Back and Home. A persistent notification is shown while connected.</string>
+</resources>
