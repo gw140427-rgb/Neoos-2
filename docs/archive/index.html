@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#05060c">
+<meta name="description" content="NeoOS 전시관 — 2026년 초창기 NeoOS Classic과 초기 프로젝트들의 보존 기록.">
+<title>전시관 · NeoOS Classic과 초기작</title>
+<link rel="canonical" href="https://neoos-2.vercel.app/archive">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="NeoOS">
+<meta property="og:title" content="전시관 · NeoOS Classic과 초기작">
+<meta property="og:description" content="2026년 2월부터의 초창기 NeoOS와 초기 프로젝트들을 모아 둔 보존 전시관.">
+<meta property="og:url" content="https://neoos-2.vercel.app/archive">
+<style>
+:root{color-scheme:dark;--bg:#05060c;--panel:#0c1020;--panel2:#101529;--line:#232a44;--text:#f2f5ff;--muted:#9aa6c6;--violet:#8b5cf6;--cyan:#22d3ee;--pink:#f472b6;--green:#4ade80;--amber:#fbbf24}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--text);font:16px/1.6 system-ui,-apple-system,"Noto Sans KR","Segoe UI",Roboto,sans-serif;background:radial-gradient(ellipse 70% 45% at 12% -8%,#3b1a7a55 0,transparent 60%),radial-gradient(ellipse 60% 40% at 92% 0%,#0e4a5e66 0,transparent 55%),var(--bg)}
+a{color:inherit}
+.page{position:relative;max-width:1120px;margin:0 auto;padding:26px 18px 60px}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:30px}
+.brand{display:flex;align-items:center;gap:11px;text-decoration:none}
+.logo{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-weight:900;font-size:18px;color:#fff;background:conic-gradient(from 200deg,#7c3aed,#22d3ee,#f472b6,#7c3aed);box-shadow:0 8px 28px #7c3aed55}
+.brand b{font-size:1.06rem}
+.brand small{display:block;color:var(--muted);font-size:.72rem;letter-spacing:.06em}
+.toplinks{display:flex;gap:7px;flex-wrap:wrap}
+.toplinks a{text-decoration:none;font-size:.8rem;color:var(--muted);border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px}
+.toplinks a:hover{color:#fff;border-color:#3d4a70}
+.hero{padding:6px 0 22px}
+.kicker{display:inline-flex;font-size:.72rem;font-weight:800;letter-spacing:.16em;color:#c4b5fd;border:1px solid #43318a;background:#1a1038cc;padding:6px 12px;border-radius:999px}
+.hero h1{font-size:clamp(1.9rem,6vw,3rem);line-height:1.12;margin:14px 0 10px;letter-spacing:-.03em;font-weight:900}
+.hero h1 span{background:linear-gradient(100deg,#a78bfa,#22d3ee 55%,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{max-width:640px;color:#b3bedb;font-size:.97rem;margin:0}
+h2.sec{font-size:1.25rem;margin:34px 0 6px;letter-spacing:-.01em}
+p.secsub{color:var(--muted);font-size:.9rem;margin:0 0 14px;max-width:680px}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:860px){.grid{grid-template-columns:repeat(3,1fr)}.grid .wide{grid-column:span 2}}
+.card{display:block;text-decoration:none;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:18px;transition:.15s}
+a.card:hover{border-color:#3d4a70;transform:translateY(-2px)}
+.card .tag{display:inline-block;font-size:.68rem;font-weight:800;letter-spacing:.08em;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-bottom:10px}
+.card .tag.classic{color:#c4b5fd;border-color:#43318a}
+.card .tag.early{color:#7dd3fc;border-color:#155e75}
+.card h3{margin:0 0 6px;font-size:1.05rem}
+.card p{margin:0;color:var(--muted);font-size:.88rem}
+.card .go{display:inline-block;margin-top:12px;font-size:.8rem;color:var(--cyan);font-weight:700}
+.note{border:1px dashed #334155;border-radius:14px;padding:14px 16px;color:var(--muted);font-size:.88rem;margin-top:14px}
+.note a{color:var(--cyan)}
+footer.foot{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:.8rem;display:flex;gap:14px;flex-wrap:wrap}
+footer.foot a{text-decoration:none}
+footer.foot a:hover{color:#fff}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <a class="brand" href="/">
+      <span class="logo">N</span>
+      <span><b>NeoOS</b><small>ARCHIVE · 전시관</small></span>
+    </a>
+    <nav class="toplinks" aria-label="바로가기">
+      <a href="/">홈</a>
+      <a href="/ai">AI 채팅</a>
+      <a href="/cloud">☁ Cloud</a>
+      <a href="/neoos">NeoOS</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <span class="kicker">PRESERVED · 보존 기록</span>
+    <h1>처음 만들었던 것들을<br><span>모아 둔 전시관</span></h1>
+    <p>2026년 2월부터 10월까지의 초창기 NeoOS(Classic)와 그 무렵의 초기 프로젝트들입니다. 현역 서비스는 아니지만, 지금의 NeoOS가 어디서 시작됐는지를 그대로 남겨 뒀습니다.</p>
+  </section>
+
+  <h2 class="sec">◈ NeoOS Classic</h2>
+  <p class="secsub">브라우저 OS 데모, YangYang AI, Podroid 컨테이너, PC 설치 ISO, Termux AI Room, 파이썬 CLI가 한 저장소에 들어 있던 시절의 NeoOS입니다. 저장소는 2026년 10월에 삭제됐다가 12월에 복원됐고, 사이트는 안내 페이지로 교체됐습니다.</p>
+  <div class="grid">
+    <a class="card wide" href="https://github.com/gw140427-rgb/neoos-classic/releases/tag/v1.0.0-classic">
+      <span class="tag classic">CLASSIC · 최종 릴리스</span>
+      <h3>NeoOS Classic — 보존판 최종 (v1.0.0-classic)</h3>
+      <p>복원된 원본 저장소의 최종 확정본. 구성 전체와 복원 경위를 릴리스 노트에 정리했습니다.</p>
+      <span class="go">릴리스 보기 →</span>
+    </a>
+    <a class="card" href="https://neoos-beryl.vercel.app">
+      <span class="tag classic">CLASSIC · 사이트</span>
+      <h3>클래식 사이트 (안내 페이지)</h3>
+      <p>옛 데모는 종료하고 안내 페이지로 교체했습니다.</p>
+      <span class="go">방문하기 →</span>
+    </a>
+    <a class="card" href="https://github.com/gw140427-rgb/Neoos-2/tree/main/archive/classic">
+      <span class="tag classic">CLASSIC · 소스</span>
+      <h3>본진 전시관 소스</h3>
+      <p>PC Edition(Archiso ISO), 파이썬 CLI, AI Room, 사이트 소스 등 핵심만 본진 저장소에 사본으로 보존했습니다.</p>
+      <span class="go">소스 보기 →</span>
+    </a>
+    <a class="card" href="https://github.com/gw140427-rgb/neoos-classic">
+      <span class="tag classic">CLASSIC · 저장소</span>
+      <h3>neoos-classic 저장소</h3>
+      <p>커밋 223개, 2026-02-21 생성. 원본 전체가 남아 있는 곳.</p>
+      <span class="go">저장소 열기 →</span>
+    </a>
+  </div>
+
+  <h2 class="sec">🧪 초기작</h2>
+  <p class="secsub">NeoOS 전후로 만들었던 초기 실험들입니다. 사본은 본진 저장소의 <b>archive/early-works/</b>에 있고, 원본 저장소도 각 링크에 살아 있습니다.</p>
+  <div class="grid">
+    <a class="card" href="https://github.com/gw140427-rgb/yangyang-ai-gateway">
+      <span class="tag early">2026-10</span>
+      <h3>yangyang-ai-gateway</h3>
+      <p>AI 게이트웨이 실험.</p>
+      <span class="go">저장소 →</span>
+    </a>
+    <a class="card" href="https://github.com/gw140427-rgb/Repository-YangVM-Description-A-simple-virtual-machine-project-built-on-Android-Visibility-Public">
+      <span class="tag early">2026-09</span>
+      <h3>YangVM</h3>
+      <p>Android에서 도는 가상머신 프로젝트.</p>
+      <span class="go">저장소 →</span>
+    </a>
+    <a class="card" href="https://github.com/gw140427-rgb/hermes-agent">
+      <span class="tag early">2026-07</span>
+      <h3>hermes-agent</h3>
+      <p>직접 만든 Hermes Agent AI 실험 (Colab 노트북 포함).</p>
+      <span class="go">저장소 →</span>
+    </a>
+    <a class="card" href="https://github.com/gw140427-rgb/-OS">
+      <span class="tag early">2026-04</span>
+      <h3>-OS</h3>
+      <p>이름과 달리 TikTok 영상 분석 API.</p>
+      <span class="go">저장소 →</span>
+    </a>
+    <a class="card" href="https://github.com/gw140427-rgb/codexskills">
+      <span class="tag early">2026-04</span>
+      <h3>codexskills</h3>
+      <p>Codex 스킬 관련 웹 실험.</p>
+      <span class="go">저장소 →</span>
+    </a>
+    <a class="card" href="https://github.com/gw140427-rgb/I0fu0">
+      <span class="tag early">2026-09</span>
+      <h3>역사 3D 탐험 (I0fu0 · fviuc)</h3>
+      <p>React+Vite 역사 3D 탐험 웹앱. 같은 프로젝트가 저장소 두 개로 나뉘어 있었습니다.</p>
+      <span class="go">저장소 →</span>
+    </a>
+    <a class="card" href="https://github.com/gw140427-rgb/D">
+      <span class="tag early">2026-08</span>
+      <h3>D</h3>
+      <p>Android 앱 프로젝트 (Gradle).</p>
+      <span class="go">저장소 →</span>
+    </a>
+    <a class="card" href="https://github.com/gw140427-rgb/ask-cli1">
+      <span class="tag early">2026-11</span>
+      <h3>ask-cli1</h3>
+      <p>현역 ask-cli의 초기판 자리.</p>
+      <span class="go">저장소 →</span>
+    </a>
+  </div>
+
+  <div class="note">
+    포크 기록 — 남의 프로젝트를 실험용으로 포크했던 것들은 코드 없이 기록만 남깁니다:
+    <a href="https://github.com/gw140427-rgb/qemu">qemu</a>,
+    <a href="https://github.com/gw140427-rgb/windows">windows</a>,
+    <a href="https://github.com/gw140427-rgb/hermes">hermes</a>.
+    현역 프로젝트는 <a href="https://github.com/gw140427-rgb/ask-cli">ask-cli</a>와 이 사이트(Neoos-2)입니다.
+  </div>
+
+  <footer class="foot">
+    <a href="/">NeoOS 홈</a>
+    <a href="/terms">이용약관</a>
+    <a href="/privacy">개인정보 처리방침</a>
+    <span>전시관 · 2026-12-08 개관</span>
+  </footer>
+</div>
+</body>
+</html>

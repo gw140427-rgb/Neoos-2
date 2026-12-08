@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/archive",
+      "destination": "/archive/index.html"
+    },
+    {
       "source": "/pricing",
       "destination": "/pricing/index.html"
     },
