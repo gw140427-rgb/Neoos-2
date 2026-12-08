@@ -1024,36 +1024,24 @@ class Handler(BaseHTTPRequestHandler):
             reloaded = []
         fresh = [row for row in reloaded if row[1] == name]
         used = len([row for row in reloaded if row_labels(row).get(MANAGED_LABEL) == MANAGED_VALUE]) or len(guests) + 1
-        if fresh:
-            # No stats here: `docker stats` costs ~10s on the phone and the
-            # console re-syncs the list (with live numbers) right after a
-            # create anyway. Metrics read "—" in this one response.
-            view = instance_view(fresh[0], {}, None, container_ips(reloaded))
-        else:
-            os_label, icon = OS_LABELS[os_choice]
-            view = {
-                "id": name,
-                "name": name,
-                "state": "running",
-                "docker_state": "running",
-                "os": os_label,
-                "icon": icon,
-                "instance_type": instance_type,
-                "spec": f"{cpu_label(cpu_applied)} vCPU / {memory_label(mem_applied)} RAM",
-                "ip": "할당 없음 (Podroid 로컬)",
-                "ports": f"{host_port}->{CONTAINER_PORT}/tcp",
-                "region": NODE_NAME,
-                "storage": f"{volume_gb}GB 저장공간",
-                "volume_gb": volume_gb,
-                "uptime": "방금 시작",
-                "cpu": "—",
-                "mem": "—",
-                "managed": MANAGED_VALUE,
-                "expires_at": expires,
-                "ttl_seconds": TTL_SECONDS,
-                "protected": False,
-                "isReal": True,
-            }
+        if not fresh:
+            # docker run reported success but the container is not there.
+            # The old code fabricated a "running" view here, so the
+            # console celebrated a guest that did not exist — and it
+            # "vanished" on the next refresh. Fail loudly instead, so
+            # the real cause surfaces where the user can see it.
+            self.send_json(
+                502,
+                {
+                    "error": "create_unverified",
+                    "message": "서버를 만들라고 했는데 실제로 생기지 않았어요. 폰 터미널에서 docker ps -a 로 상태를 확인해 주세요.",
+                },
+            )
+            return
+        # No stats here: `docker stats` costs ~10s on the phone and the
+        # console re-syncs the list (with live numbers) right after a
+        # create anyway. Metrics read "—" in this one response.
+        view = instance_view(fresh[0], {}, None, container_ips(reloaded))
         self.send_json(
             202,
             {
