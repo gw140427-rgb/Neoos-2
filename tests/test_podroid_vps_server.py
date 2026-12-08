@@ -456,6 +456,20 @@ class PodroidPanelTests(unittest.TestCase):
                 self.assertEqual(json.loads(body)["error"], "protected_container")
         self.assertFalse([call for call in fake.calls if call[1] == "stop"])
 
+    def test_unmanaged_and_prefix_containers_cannot_be_started_or_rebooted(self):
+        # Regression: the protection check used to run only for stop, so
+        # start/restart could bounce the control plane through the panel.
+        fake = FakeDocker([row(name="box", labels=""), row(name="user-vps-7", labels="neoos.managed=guest")])
+        with self.panel(fake):
+            for name in ("box", "user-vps-7"):
+                for action in ("start", "reboot"):
+                    status, _, body = self.request(
+                        "POST", "/api/instances/%s/%s" % (name, action), {}, headers=self.authed()
+                    )
+                    self.assertEqual(status, 403, (name, action))
+                    self.assertEqual(json.loads(body)["error"], "protected_container")
+        self.assertFalse([call for call in fake.calls if call[1] in {"start", "restart"}])
+
     def test_delete_refuses_protected_and_removes_guests(self):
         fake = FakeDocker(
             [

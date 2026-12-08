@@ -1077,14 +1077,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         name = target[1]
         reason = protection_reason(target)
-        if action == "stop" and reason is not None:
+        if reason is not None:
+            # Every action is guarded, not just stop: start/restart used to
+            # skip this check, so the control plane (this backend, the
+            # tunnel) could be bounced through the panel by anyone with a
+            # login — taking the whole service down with one call.
             self.send_json(
                 403,
                 {
                     "error": "protected_container",
                     "id": name,
                     "reason": reason,
-                    "message": "NeoOS가 관리하지 않는 컨테이너는 중지할 수 없어.",
+                    "message": "NeoOS가 관리하지 않는 컨테이너는 시작·중지·재시작할 수 없어.",
                 },
             )
             return
@@ -1352,6 +1356,23 @@ class Handler(BaseHTTPRequestHandler):
             self.docker_failed(exc)
             return
         clear_ttl_override(target[0])
+        # Verify, like create does: report only what Docker shows now.
+        # Without this, a removal that did not actually take would still
+        # answer success, and the console would keep listing a guest the
+        # user believes is deleted.
+        try:
+            remaining = list_containers()
+        except (OSError, subprocess.SubprocessError):
+            remaining = None
+        if remaining is None or any(row[1] == name for row in remaining):
+            self.send_json(
+                502,
+                {
+                    "error": "delete_unverified",
+                    "message": "서버를 지우라고 했는데 아직 남아 있어요. 폰 터미널에서 docker ps -a 로 상태를 확인해 주세요.",
+                },
+            )
+            return
         self.send_json(
             202,
             {"accepted": True, "id": name, "action": "delete", "container_id": target[0]},
