@@ -241,6 +241,28 @@ class PodroidPanelTests(unittest.TestCase):
         self.assertEqual(payload["containers"], 1)
         self.assertEqual([item["name"] for item in payload["instances"]], ["guest-one"])
 
+    def test_listing_diagnostics_reveal_hidden_containers(self):
+        # The panel list hides transient containers on purpose, but the
+        # admin page needs to see them: "my server is not in the list"
+        # is only diagnosable if the hidden rows are visible somewhere.
+        self._reset_metrics_cache()
+        fake = FakeDocker(
+            rows=[
+                row(),
+                row(cid="eeeeffff0000", name="peaceful_fermi", labels=""),
+            ]
+        )
+        with self.panel(fake):
+            status, _, body = self.request(headers=AUTH)
+        payload = json.loads(body)
+        self.assertEqual(status, 200)
+        diag = payload["diagnostics"]
+        self.assertEqual(diag["containers_total"], 2)
+        by_name = {item["name"]: item for item in diag["containers"]}
+        self.assertTrue(by_name["guest-one"]["visible"])
+        self.assertFalse(by_name["peaceful_fermi"]["visible"])
+        self.assertEqual(by_name["peaceful_fermi"]["managed"], "")
+
     def test_listing_survives_a_stats_failure(self):
         self._reset_metrics_cache()
         fake = FakeDocker([row()], stats={"aaaabbbbcccc": {"cpu": "1%", "mem": "8MiB / 512MiB"}})

@@ -440,6 +440,26 @@ def panel_visible(row: list) -> bool:
     return labels.get(MANAGED_LABEL) == MANAGED_VALUE or COMPOSE_PROJECT_LABEL in labels
 
 
+def container_diagnostic(row: list) -> dict:
+    """One raw row for the admin diagnostics view: every container on the
+    phone, whether the panel list shows it, and the label facts behind
+    that decision. The console list hides non-guest, non-stack containers
+    on purpose — but then "my server is not in the list" is unanswerable
+    from the site, because the hidden ones are invisible everywhere.
+    This is the window into the phone's actual Docker state; it carries
+    names/states/images only, never env or secrets."""
+    labels = row_labels(row)
+    return {
+        "id": row[0],
+        "name": row[1],
+        "docker_state": row[2],
+        "image": row[3],
+        "managed": labels.get(MANAGED_LABEL, ""),
+        "compose": COMPOSE_PROJECT_LABEL in labels,
+        "visible": panel_visible(row),
+    }
+
+
 def used_host_ports(rows: list) -> set:
     ports = set()
     for row in rows:
@@ -828,6 +848,14 @@ class Handler(BaseHTTPRequestHandler):
                 "capacity": {"used": len(guests), "max": MAX_CONTAINERS},
                 "containers": len(visible),
                 "instances": [instance_view(row, stats, now, ips) for row in visible],
+                # Admin-only surface in practice (the /cloud page ignores
+                # it): the phone's full container list, so "not in the
+                # list" can be diagnosed from the admin page instead of
+                # needing a terminal on the phone.
+                "diagnostics": {
+                    "containers_total": len(rows),
+                    "containers": [container_diagnostic(row) for row in rows],
+                },
             },
         )
 
