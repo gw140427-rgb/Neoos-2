@@ -1503,12 +1503,23 @@ async function deploy(){
     let localDeploy=false;
     let notice='';
     if(apiMode()){
-      const result=await apiFetch('/api/instances',{
-        method:'POST',
-        timeoutMs:58000,
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({name:name,os:selectedOs,instance_type:selectedType,volume_gb:parseInt(disk,10)||8})
-      });
+      // 게스트 이미지가 아직 빌드 중이면 서버는 503(guest_image_building)
+      // 으로 바로 거절한다. 사용자에게 다시 누르라고 하지 말고, 빌드가
+      // 끝날 때까지 기다렸다가 같은 요청을 자동으로 다시 보낸다.
+      let result=null;
+      const buildDeadline=Date.now()+10*60*1000;
+      for(;;){
+        result=await apiFetch('/api/instances',{
+          method:'POST',
+          timeoutMs:58000,
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({name:name,os:selectedOs,instance_type:selectedType,volume_gb:parseInt(disk,10)||8})
+        });
+        const building=result.status===503&&result.data&&result.data.error==='guest_image_building';
+        if(!building||Date.now()>buildDeadline)break;
+        log('[준비 중] 게스트 이미지를 폰에서 만드는 중이에요. 끝나면 자동으로 이어서 만들어요.');
+        await new Promise(function(resolve){setTimeout(resolve,20000);});
+      }
       if(!result.ok||!result.data||!result.data.instance||!result.data.instance.id){
         const message=describeError(result);
         log('[만들기 실패] (HTTP '+result.status+') '+message);

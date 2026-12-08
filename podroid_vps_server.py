@@ -1394,6 +1394,10 @@ def main() -> int:
     )
     janitor = threading.Thread(target=reaper_loop, name="neoos-ttl-reaper", daemon=True)
     janitor.start()
+    # Start the one-time guest image build at boot, not on first create:
+    # a create that arrives while the image builds is refused with 503,
+    # so having the build already running (or done) makes that rare.
+    ensure_guest_image_async()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     try:
         server.serve_forever()
