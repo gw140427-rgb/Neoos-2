@@ -1,0 +1,7 @@
+{
+  "name": "Linux VM Terminal",
+  "description": "Full-featured Linux Virtual Machine emulator, terminal console, distribution manager, and system monitor for Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+

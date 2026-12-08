@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101827">
+<title>YangVM · Tiny CPU</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="brand"><span class="mark">Y</span><div><strong>YangVM</strong><small>TINY CPU · V0.1</small></div></div><span class="status">교육용 가상 CPU</span></header>
+<main>
+<section class="intro"><p class="eyebrow">MY FIRST VIRTUAL MACHINE</p><h1>나만의 가상 컴퓨터</h1><p>코드를 한 줄씩 실행하는 작은 가상 CPU를 직접 만들었어요.</p><p><a href="./lab.html">YangVM Lab — VM 실험실 열기 →</a></p></section>
+<section class="panel"><div class="section-head"><h2>프로그램</h2><button id="resetCode" class="secondary">예제 복원</button></div>
+<textarea id="program" spellcheck="false" aria-label="가상 CPU 프로그램">LOAD A, 5
+LOAD B, 3
+ADD A, B
+PRINT A
+HALT</textarea>
+<div class="help">명령어: LOAD, ADD, SUB, STORE, PRINT, JMP, JNZ, HALT · 한 줄에 하나</div>
+<div class="buttons"><button id="run" class="primary">▶ 끝까지 실행</button><button id="step" class="secondary">한 줄 실행</button><button id="restart" class="secondary">초기화</button></div></section>
+<section class="grid">
+<div class="panel"><h2>CPU 레지스터</h2><div class="regs"><div><small>A</small><strong id="regA">0</strong></div><div><small>B</small><strong id="regB">0</strong></div><div><small>PC</small><strong id="pc">0</strong></div><div><small>상태</small><strong id="state">준비</strong></div></div></div>
+<div class="panel"><h2>실행 출력</h2><pre id="output">여기에 PRINT 결과가 표시돼요.</pre></div></section>
+<section class="panel"><h2>메모리 (처음 16칸)</h2><div id="memory" class="memory"></div></section>
+<section class="panel"><h2>실행 기록</h2><ol id="log"><li>프로그램을 실행해 보세요.</li></ol></section>
+<p class="notice"><b>중요:</b> YangVM 0.1은 직접 만든 교육용 가상 CPU 에뮬레이터예요. 실제 CPU를 가상화하거나 Windows·Debian을 부팅하는 VM은 아니에요.</p>
+</main><script src="script.js"></script></body></html>

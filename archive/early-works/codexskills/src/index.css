@@ -1,0 +1,76 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: #f7f8fb;
+  background: #05070a;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; background: #05070a; }
+button { font: inherit; }
+.app { width: min(1100px, 100%); margin: auto; min-height: 100vh; padding: 18px; }
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 8px 0 18px; }
+.eyebrow { color: #7c8799; font-size: 11px; letter-spacing: 2px; font-weight: 800; }
+h1 { margin: 5px 0 0; font-size: clamp(22px, 4vw, 34px); letter-spacing: -1px; }
+.topbar button { border: 1px solid #27303d; background: #10151c; color: #aab4c3; border-radius: 999px; padding: 9px 13px; }
+.topbar button.live { color: #73e6a4; border-color: #214a34; }
+.simulator { position: relative; height: min(68vh, 620px); min-height: 400px; overflow: hidden; border: 1px solid #1b222c; border-radius: 24px; background: #05070a; box-shadow: 0 20px 60px #0008; }
+.scene { position: absolute; inset: 0; overflow: hidden; }
+.scene canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.hud { position: absolute; top: 16px; left: 16px; display: flex; gap: 8px; pointer-events: none; }
+.hud div, .stationBadge { border: 1px solid #ffffff18; background: #080b10cc; backdrop-filter: blur(8px); border-radius: 12px; padding: 9px 12px; }
+.hud span { display: block; color: #778395; font-size: 10px; }
+.hud strong { display: block; margin-top: 2px; font-size: 13px; }
+.stationBadge { position: absolute; top: 16px; right: 16px; color: #f1c8cf; font-size: 12px; }
+.routeMap { position: absolute; top: 68px; left: 16px; right: 16px; z-index: 5; max-width: 760px; margin: auto; padding: 12px 14px; border: 1px solid #ffffff20; background: #080b10e8; backdrop-filter: blur(10px); border-radius: 16px; box-shadow: 0 12px 30px #0007; }
+.routeTitle { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #dfe5ee; }
+.routeTitle button { border: 0; background: transparent; color: #9aa6b6; font-size: 20px; line-height: 1; padding: 2px 6px; }
+.routeLine { display: flex; align-items: center; justify-content: space-between; position: relative; margin-top: 15px; gap: 2px; }
+.routeLine:before { content: ''; position: absolute; left: 7px; right: 7px; top: 10px; height: 4px; background: #c52d45; border-radius: 4px; }
+.mapStation { position: relative; z-index: 1; border: 0; background: transparent; color: #8e99a9; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 42px; padding: 0; font-size: 10px; touch-action: manipulation; }
+.mapStation i { width: 12px; height: 12px; border: 3px solid #c52d45; background: #0b0e13; border-radius: 50%; display: block; }
+.mapStation.current { color: #fff; font-weight: 800; }
+.mapStation.current i { width: 17px; height: 17px; border-width: 4px; background: #fff; box-shadow: 0 0 0 4px #d83a51aa; }
+.mapStation.passed { color: #d5dbe4; }
+.mapStation.passed i { background: #c52d45; }
+.mapOpen { position: absolute; top: 16px; left: 16px; z-index: 6; border: 1px solid #ffffff20; background: #080b10d9; color: #fff; border-radius: 12px; padding: 9px 12px; backdrop-filter: blur(8px); touch-action: manipulation; }
+.controls { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; width: min(470px, calc(100% - 28px)); }
+.controls { flex-wrap: wrap; }
+.controls button { border: 1px solid #ffffff20; background: #10151dcc; color: #fff; border-radius: 14px; padding: 13px 10px; font-weight: 800; backdrop-filter: blur(8px); touch-action: manipulation; }
+.controls button:active { transform: scale(.97); }
+.extraHud { position: absolute; top: 68px; left: 16px; display: flex; gap: 6px; z-index: 4; }
+.extraHud span, .statusRow span { border: 1px solid #ffffff18; background: #080b10cc; backdrop-filter: blur(8px); border-radius: 10px; padding: 7px 9px; font-size: 10px; color: #c7ced9; }
+.panel { margin-top: 16px; padding: 20px; border: 1px solid #1b222c; background: #0c1016; border-radius: 20px; }
+.panelHead { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+.panelHead span { color: #788596; font-size: 12px; }
+.panelHead h2 { margin: 4px 0 0; font-size: 24px; }
+.panelHead b { color: #687587; font-size: 11px; }
+.statusRow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.statusRow span { background: #11161d; }
+.statusRow b { color: #fff; margin-left: 4px; }
+.stations { display: flex; gap: 8px; overflow-x: auto; padding-top: 18px; }
+.chip { flex: 0 0 auto; border: 1px solid #252d38; background: #0e1319; color: #9aa6b6; border-radius: 999px; padding: 9px 14px; touch-action: manipulation; }
+.chip.active { background: #d83a51; border-color: #d83a51; color: #fff; }
+footer { display: flex; justify-content: center; gap: 18px; color: #667282; font-size: 11px; padding: 16px; text-align: center; }
+footer span:first-child { color: #71d99a; }
+@media (max-width: 600px) {
+  .app { padding: 12px; }
+  .simulator { height: 62vh; min-height: 390px; border-radius: 20px; }
+  .hud { top: 10px; left: 10px; gap: 5px; }
+  .hud div { padding: 7px 9px; }
+  .hud div:nth-child(3) { display: none; }
+  .stationBadge { top: 10px; right: 10px; font-size: 10px; }
+  .routeMap { top: 52px; left: 8px; right: 8px; padding: 10px; }
+  .routeLine { overflow-x: auto; justify-content: flex-start; gap: 12px; padding-bottom: 4px; }
+  .routeLine:before { left: 16px; right: 16px; min-width: 420px; }
+  .mapStation { min-width: 54px; }
+  .mapOpen { top: 10px; left: 10px; }
+  .extraHud { top: 45px; left: 10px; }
+  .controls { bottom: 8px; gap: 5px; max-height: 112px; overflow-y: auto; }
+  .controls button { min-width: calc(33.333% - 4px); }
+  .controls button { padding: 12px 5px; font-size: 12px; }
+  .panel { padding: 16px; }
+  footer { gap: 8px; flex-wrap: wrap; }
+}

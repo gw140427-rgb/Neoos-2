@@ -1,0 +1,103 @@
+name: Personal GSI Builder
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/gsi-builder.yml"
+  workflow_dispatch:
+    inputs:
+      gsi_url:
+        description: "Direct .7z/.zip/.xz or system.img URL"
+        required: true
+        type: string
+        default: "https://downloads.sourceforge.net/project/misterztr-gsi/LineageOS/Android%2016/LineageOS-23.2-20260524-VANILLA-EXT4-GSI.7z"
+      output_fs:
+        description: "Output filesystem"
+        required: true
+        type: choice
+        options: [ext4, erofs]
+        default: ext4
+      compress_output:
+        description: "Artifact compression"
+        required: true
+        type: choice
+        options: [none, xz, "7z"]
+        default: xz
+      remove_wallpapers:
+        description: "Remove static wallpapers"
+        required: false
+        type: boolean
+        default: false
+      remove_sounds:
+        description: "Remove system sounds"
+        required: false
+        type: boolean
+        default: false
+      remove_live_wallpapers:
+        description: "Remove live wallpapers"
+        required: false
+        type: boolean
+        default: false
+      remove_pixel_themes:
+        description: "Remove Pixel theme overlays"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      GSI_URL: ${{ inputs.gsi_url || 'https://downloads.sourceforge.net/project/misterztr-gsi/LineageOS/Android%2016/LineageOS-23.2-20260524-VANILLA-EXT4-GSI.7z' }}
+      OUTPUT_FS: ${{ inputs.output_fs || 'ext4' }}
+      COMPRESS_OUTPUT: ${{ inputs.compress_output || 'xz' }}
+      REMOVE_VNDK_V28: "false"
+      REMOVE_VNDK_V29: "false"
+      REMOVE_VNDK_V30: "false"
+      REMOVE_VNDK_V31: "false"
+      REMOVE_VNDK_V32: "false"
+      REMOVE_VNDK_V33: "false"
+      REMOVE_WALLPAPERS: ${{ inputs.remove_wallpapers || false }}
+      REMOVE_SOUNDS: ${{ inputs.remove_sounds || false }}
+      REMOVE_FONTS: "false"
+      REMOVE_LIVE_WALLPAPERS: ${{ inputs.remove_live_wallpapers || false }}
+      REMOVE_PIXEL_THEMES: ${{ inputs.remove_pixel_themes || false }}
+      BOND_CAMERA: "false"
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git erofs-utils android-sdk-libsparse-utils p7zip-full xz-utils axel rsync e2fsprogs file
+
+      - name: Free runner disk space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost
+          df -h
+
+      - name: Get pinned GSI builder scripts
+        run: |
+          git clone --filter=blob:none https://github.com/Neon-Cube/bond2-gsi-releases.git "$RUNNER_TEMP/bond2-gsi-releases"
+          git -C "$RUNNER_TEMP/bond2-gsi-releases" checkout b9bc30c907ee98014dc690cbd84caf9c8e76e627
+
+      - name: Rebuild GSI image
+        run: |
+          cd "$RUNNER_TEMP/bond2-gsi-releases"
+          chmod +x scripts/*.sh
+          ./scripts/build.sh
+          echo "=== Build output ==="
+          find workspace -maxdepth 1 -type f -printf '%f %s bytes\n'
+
+      - name: Upload GSI and SHA-256
+        uses: actions/upload-artifact@v4
+        with:
+          name: lineageos-23.2-vanilla-ext4-gsi
+          path: ${{ runner.temp }}/bond2-gsi-releases/workspace/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7

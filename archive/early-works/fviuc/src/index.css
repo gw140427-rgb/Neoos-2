@@ -1,0 +1,280 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: Pretendard, 'Noto Sans KR', system-ui, sans-serif;
+  color: #f7f3e8;
+  background: #10151b;
+  font-synthesis: none;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; background: #10151b; }
+button { font: inherit; }
+button:focus-visible { outline: 2px solid #e9c46a; outline-offset: 3px; }
+
+.app {
+  min-height: 100vh;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 18px 18px 44px;
+  background: radial-gradient(circle at 15% 0%, rgba(80, 104, 94, 0.22), transparent 35%), linear-gradient(180deg, #162029 0%, #10151b 55%);
+}
+
+.topbar, .sectionHead, .next { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.eyebrow { color: #d8b86a; font-size: 11px; font-weight: 800; letter-spacing: 0.18em; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(24px, 6vw, 42px); margin-top: 4px; }
+h2 { font-size: 21px; margin-top: 5px; }
+
+.infoButton {
+  width: 40px; height: 40px; border: 1px solid #46515a; border-radius: 50%;
+  color: #f7f3e8; background: #1b252d; cursor: pointer; font-weight: 800;
+}
+
+.countryPicker {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+.country {
+  border: 1px solid #334149;
+  border-radius: 15px;
+  padding: 10px 12px;
+  background: #172127;
+  color: #aeb8b5;
+  text-align: left;
+  cursor: pointer;
+  display: grid;
+  gap: 3px;
+}
+.country span { font-weight: 800; color: #e3e6df; }
+.country small { color: #77827f; font-size: 10px; }
+.country.active {
+  border-color: #d8b86a;
+  background: #332e24;
+  transform: translateY(-2px);
+}
+.country.active span { color: #f6e5b0; }
+
+.hero { position: relative; margin-top: 16px; }
+.sceneWrap {
+  position: relative;
+  height: min(66vw, 520px);
+  min-height: 360px;
+  overflow: hidden;
+  border: 1px solid #34414a;
+  border-radius: 28px;
+  background: linear-gradient(180deg, #7b8f94 0%, #b7b18f 53%, #697b68 54%, #4c5c51 100%);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.32);
+  touch-action: pan-y;
+}
+.sceneWrap::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 28%, rgba(255, 247, 209, 0.6), transparent 28%), linear-gradient(120deg, rgba(255, 255, 255, 0.08), transparent 45%);
+}
+.scene {
+  position: absolute;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  width: 390px;
+  height: 390px;
+  left: 50%;
+  top: 47%;
+  margin: -195px 0 0 -195px;
+  transform-style: preserve-3d;
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.scene:active { cursor: grabbing; }
+
+.ground {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(45deg, rgba(54, 68, 57, 0.16) 0 2px, transparent 2px 12px), #8f9979;
+  border: 10px solid #66725f;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 5px #b1a67d;
+}
+.road { position: absolute; background: #c2b38b; box-shadow: inset 0 0 0 2px rgba(100, 80, 54, 0.15); }
+.roadA { width: 42px; height: 100%; left: 174px; top: 0; }
+.roadB { width: 100%; height: 34px; left: 0; top: 205px; }
+
+.palaceWall { position: absolute; background: #e2c996; border: 4px solid #7f5d42; }
+.wallFront, .wallBack { width: 250px; height: 13px; left: 70px; }
+.wallFront { top: 244px; }
+.wallBack { top: 88px; }
+.wallLeft, .wallRight { width: 13px; height: 170px; top: 88px; }
+.wallLeft { left: 70px; }
+.wallRight { left: 307px; }
+
+.landmarkMain, .landmarkSmall {
+  position: absolute;
+  background: #a23f32;
+  border: 4px solid #6d342c;
+  transform-style: preserve-3d;
+}
+.landmarkMain { width: 118px; height: 72px; left: 136px; top: 133px; }
+.landmarkBody {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: #f8df9a;
+  font-size: 12px;
+  font-weight: 900;
+  text-align: center;
+}
+.landmarkRoof, .smallRoof {
+  position: absolute;
+  left: -9px;
+  width: calc(100% + 18px);
+  height: 20px;
+  top: -17px;
+  background: #30383a;
+  border: 3px solid #12191e;
+  transform: skewX(-22deg);
+}
+.landmarkSmall { width: 54px; height: 48px; left: 245px; top: 204px; }
+.smallRoof { height: 13px; top: -11px; }
+
+.tree {
+  position: absolute;
+  width: 28px; height: 28px; background: #2e5d45; border-radius: 50%;
+  border: 5px solid #3d704f; box-shadow: 0 7px 0 #4d3b2c;
+}
+.tree1 { left: 35px; top: 55px; }
+.tree2 { right: 30px; top: 55px; }
+.tree3 { left: 25px; bottom: 45px; }
+.tree4 { right: 28px; bottom: 35px; }
+
+.mountain {
+  position: absolute;
+  background: #50645b;
+  opacity: 0.9;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.mountainA { width: 150px; height: 100px; left: -15px; top: -22px; }
+.mountainB { width: 180px; height: 120px; right: -25px; top: -35px; opacity: 0.7; }
+
+.marker {
+  position: absolute; left: 275px; top: 190px; width: 42px; height: 42px; border-radius: 50%;
+  display: grid; place-items: center; background: #e9c46a; color: #392d19; font-size: 9px;
+  font-weight: 900; border: 3px solid #fff2c6; box-shadow: 0 5px 18px rgba(0, 0, 0, 0.3);
+  transform: translateZ(35px);
+}
+.markerPulse {
+  position: absolute; inset: -8px; border: 2px solid #e9c46a; border-radius: 50%;
+  opacity: 0.6; animation: pulse 1.7s infinite;
+}
+@keyframes pulse { 50% { transform: scale(1.35); opacity: 0; } }
+
+.sceneLabel {
+  position: absolute; top: 18px; left: 18px; display: grid; gap: 3px; padding: 10px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 14px;
+  background: rgba(18, 27, 31, 0.62); backdrop-filter: blur(8px);
+}
+.sceneLabel span { font-size: 10px; color: #d8b86a; font-weight: 800; }
+.sceneLabel strong { font-size: 15px; }
+
+.controls { position: absolute; right: 16px; bottom: 16px; display: flex; gap: 7px; }
+.controls button {
+  width: 42px; height: 42px; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 13px;
+  color: white; background: rgba(18, 27, 31, 0.72); backdrop-filter: blur(8px); cursor: pointer; font-size: 18px;
+}
+
+.infoCard {
+  position: absolute; left: 18px; right: 18px; bottom: 18px; max-width: 410px; padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 18px;
+  background: rgba(16, 21, 27, 0.86); backdrop-filter: blur(12px); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.24);
+}
+.cardTag { color: #d8b86a; font-size: 11px; font-weight: 800; margin-bottom: 5px; }
+.infoCard p { color: #d5d9d5; font-size: 13px; line-height: 1.55; margin-top: 7px; }
+.fact { margin-top: 11px; padding: 9px 10px; border-radius: 10px; background: #202c30; color: #dce2d9; font-size: 11px; line-height: 1.4; }
+
+.timeline, .next {
+  margin-top: 25px; padding: 20px; border: 1px solid #2e3a42; border-radius: 22px; background: rgba(25, 34, 40, 0.72);
+}
+.count { color: #9da8a5; font-size: 12px; }
+.eventRail { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 18px; }
+.event {
+  min-width: 0; text-align: left; border: 1px solid #334149; background: #172127; color: #cdd3cf;
+  border-radius: 15px; padding: 12px; cursor: pointer; display: grid; gap: 5px;
+}
+.event strong { color: #d8b86a; font-size: 12px; }
+.event span:last-child { font-size: 12px; }
+.event.active { border-color: #d8b86a; background: #2a302c; transform: translateY(-2px); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: #68756f; }
+.event.active .dot { background: #d8b86a; box-shadow: 0 0 0 4px rgba(216, 184, 106, 0.14); }
+
+.next { align-items: flex-start; }
+.worldHint {
+  display: grid; gap: 4px; text-align: right; padding: 10px 14px; border-radius: 14px;
+  border: 1px solid #334149; background: #172127;
+}
+.worldHint span { color: #7f8b88; font-size: 10px; }
+.worldHint strong { color: #f0dfac; font-size: 13px; }
+
+.scene-egypt .ground { background-color: #c8a76b; }
+.scene-egypt .palaceWall { background: #d8bd82; border-color: #8e6a3e; }
+.scene-egypt .road { background: #e1ca91; }
+.scene-egypt .landmarkMain, .scene-egypt .landmarkSmall { background: #b4864e; border-color: #75522d; }
+.scene-egypt .landmarkRoof, .scene-egypt .smallRoof { background: #8c6338; }
+.scene-egypt .mountain { background: #a27b4b; }
+.scene-egypt .tree { background: #477047; border-color: #63835a; }
+
+.scene-rome .ground { background-color: #817b70; }
+.scene-rome .palaceWall { background: #c9c0a9; border-color: #777064; }
+.scene-rome .road { background: #aaa08e; }
+.scene-rome .landmarkMain, .scene-rome .landmarkSmall { background: #b9ae99; border-color: #716959; }
+.scene-rome .landmarkRoof, .scene-rome .smallRoof { background: #817a6b; }
+.scene-rome .mountain { background: #686b61; }
+
+.scene-china .ground { background-color: #87906c; }
+.scene-china .palaceWall { background: #dfc17e; border-color: #865338; }
+.scene-china .landmarkMain, .scene-china .landmarkSmall { background: #9e332c; border-color: #642720; }
+.scene-china .landmarkRoof, .scene-china .smallRoof { background: #242b31; }
+
+.scene-japan .ground { background-color: #71876f; }
+.scene-japan .palaceWall { background: #d2c0a0; border-color: #6e5741; }
+.scene-japan .road { background: #b7a98e; }
+.scene-japan .landmarkMain, .scene-japan .landmarkSmall { background: #4f4034; border-color: #302820; }
+.scene-japan .landmarkRoof, .scene-japan .smallRoof { background: #20272a; }
+.scene-japan .mountain { background: #4f6c5c; }
+
+@media (max-width: 700px) {
+  .app { padding: 14px 12px 32px; }
+  .countryPicker {
+    display: flex;
+    overflow-x: auto;
+    gap: 8px;
+    padding-bottom: 4px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+  }
+  .country {
+    min-width: 132px;
+    flex: 0 0 132px;
+    scroll-snap-align: start;
+  }
+  .country:last-child { grid-column: auto; }
+  .sceneWrap { height: 520px; }
+  .scene { width: 330px; height: 330px; margin: -165px 0 0 -165px; }
+  .wallFront, .wallBack { width: 210px; left: 60px; }
+  .wallLeft, .wallRight { height: 155px; }
+  .wallLeft { left: 60px; }
+  .wallRight { left: 257px; }
+  .wallFront { top: 215px; }
+  .wallBack { top: 70px; }
+  .landmarkMain { left: 108px; top: 113px; transform: scale(0.85); }
+  .landmarkSmall { left: 207px; top: 178px; transform: scale(0.8); }
+  .roadA { left: 147px; }
+  .roadB { top: 172px; }
+  .eventRail { grid-template-columns: repeat(2, 1fr); }
+  .next { display: grid; }
+  .worldHint { text-align: left; }
+  .infoCard { position: relative; left: auto; right: auto; bottom: auto; max-width: none; margin-top: 12px; }
+}

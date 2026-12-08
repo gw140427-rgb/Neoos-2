@@ -1,0 +1,11 @@
+services:
+  yangyang-ai-gateway:
+    build: .
+    container_name: yangyang-ai-gateway
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      PROXY_API_KEY: ${PROXY_API_KEY}
+      AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY}

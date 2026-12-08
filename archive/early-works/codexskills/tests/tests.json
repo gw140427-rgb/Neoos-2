@@ -1,0 +1,43 @@
+[
+  {
+    "name": "Run and stop the 3D subway without losing motion state",
+    "sanity": true,
+    "viewport": "desktop",
+    "covers": ["3D WebGL scene", "run/stop state", "speed deceleration"],
+    "description": "Verifies stopping the train actually brakes it and starting resumes the simulator without recreating the 3D scene.",
+    "steps": ["Open MetroSim", "Press 정지", "Observe the speed fall toward 0", "Press 출발"],
+    "expected": "The same 3D tunnel remains visible, speed falls while stopped, and the train can start again."
+  },
+  {
+    "name": "Jump to a station and synchronize the 3D route",
+    "viewport": "mobile",
+    "covers": ["station selection", "3D position synchronization", "mobile touch interaction"],
+    "description": "Verifies selecting a station immediately moves the 3D route and all station indicators to the selected stop.",
+    "steps": ["Open MetroSim at 375x667", "Tap 강남 in the route map", "Tap 출발"],
+    "expected": "강남 is shown as the current station, the distance changes to its station position, and the 3D world starts from that position."
+  },
+  {
+    "name": "Switch between cab and external camera views",
+    "viewport": "desktop",
+    "covers": ["cab camera", "external camera", "3D train visibility"],
+    "description": "Verifies camera switching changes the rendered viewpoint and the external view contains the train model.",
+    "steps": ["Open MetroSim", "Tap 🎥 외부", "Tap 🎥 운전실"],
+    "expected": "External view shows the train from outside and switching back restores the cab viewpoint."
+  },
+  {
+    "name": "Prevent unsafe door operation and keep speed bounded",
+    "viewport": "mobile",
+    "covers": ["door speed guardrail", "door state", "speed bounds"],
+    "description": "Verifies doors cannot be opened while moving and speed controls remain within simulator limits.",
+    "steps": ["Open MetroSim at 375x667", "Press 가속", "Try 🚪 문", "Press 감속 until stopped", "Press 🚪 문"],
+    "expected": "The door remains closed while moving, then can open at low speed or standstill, and speed stays between 0 and 70 km/h."
+  },
+  {
+    "name": "Reset the train to a consistent initial state",
+    "viewport": "mobile",
+    "covers": ["reset", "route reset", "distance reset", "control state reset"],
+    "description": "Verifies reset synchronizes the 3D world and visible simulator state back to the starting position.",
+    "steps": ["Open MetroSim at 375x667", "Tap 강남", "Tap ↺ 리셋"],
+    "expected": "The 3D route returns to the start, 청계 is selected, distance is 0 m, speed is 0 km/h, and the train is stopped."
+  }
+]

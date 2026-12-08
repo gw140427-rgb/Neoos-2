@@ -1,0 +1,1 @@
+[{"name":"Country picker","viewport":"mobile","steps":["Open","Swipe countries","Select 미국"],"expected":"미국 scene is displayed."},{"name":"Timeline","viewport":"desktop","steps":["Select 그리스","Select 447 event"],"expected":"Marker and card update."},{"name":"Mobile controls","viewport":"mobile","steps":["Zoom","Drag scene"],"expected":"Controls remain reachable."}]
