@@ -42,7 +42,7 @@ HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "8080"))
 NODE_NAME = os.environ.get("NEOOS_NODE_NAME", "서울").strip() or "서울"
 
-MAX_CONTAINERS = int(os.environ.get("MAX_CONTAINERS", "4"))
+MAX_CONTAINERS = int(os.environ.get("MAX_CONTAINERS", "2"))
 TTL_SECONDS = int(os.environ.get("NEOOS_TTL_SECONDS", "1800"))
 REAPER_INTERVAL = int(os.environ.get("NEOOS_REAPER_INTERVAL", "60"))
 # One extend call may add at most one default TTL, and no guest may ever be
@@ -967,7 +967,12 @@ def install_ssh_key(name: str, key: str) -> bool:
         f"echo {encoded} | base64 -d >> /home/ubuntu/.ssh/authorized_keys && "
         "chown -R ubuntu:ubuntu /home/ubuntu/.ssh && "
         "chmod 700 /home/ubuntu/.ssh && "
-        "chmod 600 /home/ubuntu/.ssh/authorized_keys"
+        "chmod 600 /home/ubuntu/.ssh/authorized_keys && "
+        # A freshly created account is password-locked ('!' in shadow),
+        # which some sshd builds treat as a locked account and refuse
+        # even for key login. '*' keeps password login impossible while
+        # marking the account usable.
+        "(sed -i 's/^ubuntu:!:/ubuntu:*:/' /etc/shadow || true)"
     )
     try:
         docker(["exec", name, "sh", "-c", script], timeout=20)
@@ -1432,6 +1437,14 @@ class Handler(BaseHTTPRequestHandler):
             "-p",
             f"{host_port}:{CONTAINER_PORT}",
             "--cap-drop=ALL",
+            # sshd needs to become the login user (setuid/setgid), and
+            # file ownership fixes need chown — with literally every
+            # capability dropped, sshd accepted the connection and then
+            # died setting up the session ("connection reset"). Add back
+            # only the identity/ownership set; the dangerous ones
+            # (SYS_ADMIN, NET_ADMIN, NET_RAW, MKNOD, SYS_PTRACE...) stay
+            # dropped.
+            "--cap-add=SETUID,SETGID,CHOWN,FOWNER,DAC_OVERRIDE",
             "--security-opt=no-new-privileges",
             f"--memory={mem_applied}m",
             f"--cpus={cpu_label(cpu_applied)}",
