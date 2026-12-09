@@ -63,6 +63,38 @@
 | `NEOOS_TTL_SECONDS` | `1800` | 게스트 수명 |
 | `NEOOS_REAPER_INTERVAL` | `60` | 만료 정리 주기 |
 | `PROTECTED_CONTAINERS` / `PROTECTED_PREFIXES` | `box` / `user-vps-` | 절대 중지·삭제 안 하는 컨테이너 |
+| `NEOOS_GUEST_IMAGE` | `neoos-guest:latest` | Ubuntu/Debian 선택이 쓰는 게스트 이미지 태그 (로컬 태그라 pull 안 됨) |
+| `NEOOS_GUEST_ALPINE_IMAGE` | `neoos-guest-alpine:latest` | Alpine 선택이 쓰는 초경량 게스트 이미지 태그 |
+| `NEOOS_GUEST_CONTEXT` / `NEOOS_GUEST_ALPINE_CONTEXT` | `docker/guest` / `docker/guest-alpine` | 이미지별 빌드 컨텍스트 경로 |
+| `NEOOS_GUEST_BUILD_COOLDOWN` | `300` | 게스트 이미지 빌드 실패 후 다시 시도하기까지 기다리는 초 |
+
+### 게스트 이미지
+
+게스트는 두 이미지 중 하나로 뜨고, 둘 다 폰에서 로컬로 빌드한다(태그를 pull 할 수 없다).
+이미지가 없으면 패널이 백그라운드로 빌드하고, 그동안 create 는 503
+`guest_image_building` 으로 바로 거절한다(콘솔이 끝날 때까지 자동으로 다시 보낸다).
+
+| OS 선택 | 이미지 | 베이스 | 들어 있는 것 |
+| --- | --- | --- | --- |
+| `alpine` | `neoos-guest-alpine:latest` | `alpine:3.25` | sshd(2222, 키 전용), bash, curl, ca-certificates, iproute2 · ps/top/ping 은 BusyBox |
+| `ubuntu` / `debian` | `neoos-guest:latest` | `ubuntu:26.04` | sshd(2222, 키 전용), curl, ca-certificates, iproute2, iputils-ping, procps |
+
+Node.js·Python·git·dnsutils 는 일부러 넣지 않는다. 폰에서 그 빌드가 콘솔 요청
+타임아웃(10분)을 넘겨서, 이미지가 생기기 전에 요청이 죽어 서버가 한 번도 안 떴다.
+게스트 안에서 직접 설치한다 — Ubuntu/Debian `apt-get update && apt-get install -y python3`,
+Alpine `apk add python3`.
+
+실패한 빌드는 `failed` 상태와 원인을 기억하고 `NEOOS_GUEST_BUILD_COOLDOWN`(기본 300초)
+동안 다시 시도하지 않는다 — 같은 Dockerfile 로 재빌드-503 무한 루프를 만들지 않기 위해서다.
+원인은 `/api/instances` 의 `guest_image` / `guest_images` 에 나오고, create 는
+503 `guest_image_build_failed` + `detail` · `retry_after` 로 답한다.
+
+미리 만들어 두려면 폰에서:
+
+```sh
+docker build -t neoos-guest:latest docker/guest
+docker build -t neoos-guest-alpine:latest docker/guest-alpine
+```
 
 ### `/ai` (`ai`)
 
@@ -192,6 +224,7 @@ docker inspect --format '{{.State.Health.Status}}' neoos-2-panel-1
 | `/api/instances` 가 401 | `NEOOS_API_TOKEN` 이 게이트웨이의 `NEOOS_API_TOKEN` 과 다름 |
 | `/api/instances` 가 500 `docker_error` | 소켓 미마운트 또는 권한. `group_add` 의 `DOCKER_GID` 확인 |
 | 게스트 포트가 사이트에서 안 열림 | 호스트 네트워크가 아니면 8101–8199 가 컨테이너 안에만 게시된다. `network_mode: host` 사용 |
+| create 가 503 `guest_image_build_failed` | 게스트 이미지 빌드 실패. `detail` 의 원인 확인 후 폰에서 `docker build -t neoos-guest(-alpine):latest docker/guest(-alpine)` 로 직접 빌드. `retry_after` 초 뒤에 자동 재시도된다 |
 | `/ai` 가 "모델이 꺼져 있어요" | `/health` 의 `ok:false` → `AI_API_KEY`/`AI_BASE_URL` 확인 |
 | `/ai` 가 "사용 한도" | 업스트림 429. `AI_FALLBACKS` 로 다른 제공자 붙이기 |
 | 컨테이너가 바로 죽음 | `docker logs` 확인. `NEOOS_SERVICE` 오타, `NEOOS_MCP_TOKEN` 길이 등 |

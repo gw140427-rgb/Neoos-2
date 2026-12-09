@@ -80,23 +80,41 @@ NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,30}$")
 # Any container id or name accepted in a URL path segment.
 REF_RE = re.compile(r"^[a-zA-Z0-9_.-]{2,64}$")
 
-# Every guest runs the one prepared guest image (Ubuntu 26.04 LTS with
-# sshd and basic tools baked in — see docker/guest/Dockerfile). A local
-# tag like this cannot be pulled, so a missing image is built on the
-# phone from the bundled context (ensure_guest_image below). The `os`
-# request field stays accepted for console compatibility; all three
-# values resolve to the guest image.
+# Guests run one of two prepared images, both built locally on the phone (a
+# local tag cannot be pulled): `neoos-guest` (Ubuntu 26.04 LTS, minimal) and
+# `neoos-guest-alpine` (Alpine, the smallest and fastest build). Both are
+# stripped to what the panel itself needs — sshd on 2222, curl, ip/ping/ps —
+# because a build that also installs a dev stack (Node.js, npm, Python, git)
+# takes far longer than the console's request timeout on a phone (see
+# docker/guest/Dockerfile and docker/guest-alpine/Dockerfile).
+#
+# `alpine` resolves to the Alpine image; `ubuntu` and `debian` share the
+# Ubuntu one (the console lists all three, and a separate Debian base buys
+# nothing here). Both tags can be overridden for unusual layouts.
 GUEST_IMAGE = os.environ.get("NEOOS_GUEST_IMAGE", "neoos-guest:latest").strip() or "neoos-guest:latest"
+GUEST_ALPINE_IMAGE = (
+    os.environ.get("NEOOS_GUEST_ALPINE_IMAGE", "neoos-guest-alpine:latest").strip()
+    or "neoos-guest-alpine:latest"
+)
 OS_IMAGES = {
-    "alpine": GUEST_IMAGE,
+    "alpine": GUEST_ALPINE_IMAGE,
     "ubuntu": GUEST_IMAGE,
     "debian": GUEST_IMAGE,
 }
+# Which bundled build context each tag is built from. Built in this order so
+# that if both tags are overridden to the same name, the default image's
+# context wins.
+GUEST_IMAGE_CONTEXTS = {GUEST_ALPINE_IMAGE: "docker/guest-alpine"}
+GUEST_IMAGE_CONTEXTS[GUEST_IMAGE] = "docker/guest"
 OS_LABELS = {
     "alpine": ("Alpine Linux", "🏔️"),
     "ubuntu": ("Ubuntu 26.04 LTS", "🐧"),
     "debian": ("Debian 13 Trixie", "🌀"),
+    # Image-tag keys: the console's OS choice maps to an image, and a guest's
+    # row only carries the image tag — so these name the base that actually
+    # runs (ubuntu and debian share one image).
     "neoos-guest": ("Ubuntu 26.04 LTS", "🐧"),
+    "neoos-guest-alpine": ("Alpine Linux", "🏔️"),
 }
 
 # The public free slot: one vCPU and 512MB of RAM per guest. The console and
@@ -255,92 +273,203 @@ def container_stats() -> dict:
     return stats
 
 
-def guest_build_context() -> str:
-    """Directory holding the guest image's Dockerfile.
+def guest_build_context(image: str | None = None) -> str:
+    """Directory holding the Dockerfile for a guest image tag.
 
-    Lives next to this file in the repo (docker/guest/) — which is also
-    where it lands inside the backend image — and can be overridden for
-    unusual layouts.
+    Each guest image is built from its own bundled context (docker/guest/,
+    docker/guest-alpine/) — which is also where it lands inside the backend
+    image — and either can be overridden for unusual layouts with
+    NEOOS_GUEST_CONTEXT / NEOOS_GUEST_ALPINE_CONTEXT.
     """
-    configured = os.environ.get("NEOOS_GUEST_CONTEXT", "").strip()
+    tag = (image or GUEST_IMAGE).strip() or GUEST_IMAGE
+    directory = GUEST_IMAGE_CONTEXTS.get(tag, "docker/guest")
+    variable = (
+        "NEOOS_GUEST_ALPINE_CONTEXT"
+        if directory.endswith("guest-alpine")
+        else "NEOOS_GUEST_CONTEXT"
+    )
+    configured = os.environ.get(variable, "").strip()
     if configured:
         return configured
-    return str(Path(__file__).resolve().parent / "docker" / "guest")
+    return str(Path(__file__).resolve().parent / directory)
 
 
 # -- guest image readiness ---------------------------------------------------
-# The guest image is a local-only tag: it cannot be pulled, so a missing
-# image is built from the bundled context. That build takes minutes on
-# the phone — far past the console's request timeout — so create must
-# never build inline: a create that "waits" for the build dies at the
-# gateway long before the container runs, and the guest simply never
-# appears. Instead the build runs in a background thread and create
-# refuses fast with guest_image_building until the image is ready.
+# Guest images are local-only tags: they cannot be pulled, so a missing image
+# is built from its bundled context. That build is slow on the phone — far
+# past the console's request timeout — so create must never build inline: a
+# create that "waits" for the build dies at the gateway long before the
+# container runs, and the guest simply never appears. Instead the build runs
+# in a background thread and create refuses fast until the image is ready.
+#
+# Each tag keeps its own state, because the images build (and fail)
+# separately: the Alpine image finishing must not make the Ubuntu one look
+# ready, and a broken Ubuntu build must not block Alpine.
+#
+# A failed build is recorded as 'failed' with its reason and is not retried
+# for GUEST_IMAGE_FAILED_COOLDOWN seconds. Without that, every create
+# restarted the same failing build and the console spun in a
+# rebuild-503-rebuild loop that never told anyone what broke.
 
 GUEST_IMAGE_CHECK_TTL = 30.0
+GUEST_IMAGE_FAILED_COOLDOWN = float(os.environ.get("NEOOS_GUEST_BUILD_COOLDOWN", "300"))
 _guest_image_lock = threading.Lock()
-_guest_image = {"state": "unknown", "error": None, "at": 0.0}
+_guest_images: dict = {}
 
 
-def _guest_image_inspect_ok() -> bool:
+def _guest_image_tag(image: str | None = None) -> str:
+    return (image or GUEST_IMAGE).strip() or GUEST_IMAGE
+
+
+def _guest_image_slot_locked(tag: str) -> dict:
+    slot = _guest_images.get(tag)
+    if slot is None:
+        slot = {"state": "unknown", "error": None, "at": 0.0}
+        _guest_images[tag] = slot
+    return slot
+
+
+def _guest_image_slot(image: str | None = None) -> dict:
+    tag = _guest_image_tag(image)
+    with _guest_image_lock:
+        return _guest_image_slot_locked(tag)
+
+
+def _guest_image_inspect_ok(image: str | None = None) -> bool:
     try:
-        docker(["image", "inspect", GUEST_IMAGE], timeout=15)
+        docker(["image", "inspect", _guest_image_tag(image)], timeout=15)
         return True
     except (OSError, subprocess.SubprocessError):
         return False
 
 
-def guest_image_state() -> str:
-    """'ready' | 'building' | 'missing' — cached inspect, never builds."""
+def guest_image_state(image: str | None = None) -> str:
+    """'ready' | 'building' | 'missing' | 'failed' — cached inspect, never builds."""
+    tag = _guest_image_tag(image)
     with _guest_image_lock:
-        state = _guest_image["state"]
-        fresh = time.time() - _guest_image["at"] < GUEST_IMAGE_CHECK_TTL
+        slot = _guest_image_slot_locked(tag)
+        state = slot["state"]
+        age = time.time() - slot["at"]
     if state == "building":
         return "building"
-    if state in ("ready", "missing") and fresh:
+    if state == "failed" and age < GUEST_IMAGE_FAILED_COOLDOWN:
+        return "failed"
+    if state in ("ready", "missing") and age < GUEST_IMAGE_CHECK_TTL:
         return state
-    ok = _guest_image_inspect_ok()
+    ok = _guest_image_inspect_ok(tag)
     with _guest_image_lock:
+        slot = _guest_image_slot_locked(tag)
         # A build may have started while the inspect ran; don't undo it.
-        if _guest_image["state"] == "building":
+        if slot["state"] == "building":
             return "building"
-        _guest_image["state"] = "ready" if ok else "missing"
-        _guest_image["at"] = time.time()
-        return _guest_image["state"]
+        slot["state"] = "ready" if ok else "missing"
+        slot["at"] = time.time()
+        if ok:
+            slot["error"] = None
+        return slot["state"]
 
 
-def _build_guest_image_worker() -> None:
+def guest_image_error(image: str | None = None) -> str | None:
+    """Why the last build of this image failed (None when it did not)."""
+    with _guest_image_lock:
+        return _guest_image_slot_locked(_guest_image_tag(image)).get("error")
+
+
+def guest_image_retry_after(image: str | None = None) -> int:
+    """Seconds until a failed build may be attempted again."""
+    with _guest_image_lock:
+        slot = _guest_image_slot_locked(_guest_image_tag(image))
+        if slot["state"] != "failed":
+            return 0
+        wait = GUEST_IMAGE_FAILED_COOLDOWN - (time.time() - slot["at"])
+    return max(0, int(wait + 0.999))
+
+
+def _describe_build_error(exc: Exception) -> str:
+    """One short line from a failed `docker build`, for the console/admin.
+
+    Python's own message is just the command repr, so when the failure
+    carries stderr (Docker's last lines: the real reason) that is what the
+    console shows instead.
+    """
+    text = str(exc).strip() or exc.__class__.__name__
+    stderr = getattr(exc, "stderr", "") or ""
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode("utf-8", "replace")
+    tail = " ".join(stderr.strip().splitlines()[-3:])
+    if tail and tail not in text:
+        if text.startswith("Command "):
+            # The command repr says nothing; Docker's stderr is the reason.
+            text = tail
+        else:
+            text = f"{text} — {tail}"
+    return " ".join(text.split())[:400]
+
+
+def _build_guest_image_worker(image: str) -> None:
+    tag = _guest_image_tag(image)
     try:
-        docker(["build", "-t", GUEST_IMAGE, guest_build_context()], timeout=1800)
+        docker(["build", "-t", tag, guest_build_context(tag)], timeout=1800)
         error = None
     except (OSError, subprocess.SubprocessError) as exc:
-        error = str(exc)
+        error = _describe_build_error(exc)
+    except Exception as exc:  # a dying thread must not leave "building" forever
+        error = _describe_build_error(exc)
     with _guest_image_lock:
-        _guest_image["state"] = "ready" if error is None else "missing"
-        _guest_image["error"] = error
-        _guest_image["at"] = time.time()
+        slot = _guest_image_slot_locked(tag)
+        slot["state"] = "ready" if error is None else "failed"
+        slot["error"] = error
+        slot["at"] = time.time()
 
 
-def ensure_guest_image_async() -> str:
-    """'ready' to proceed, 'building' while the phone builds the image.
+def ensure_guest_image_async(image: str | None = None) -> str:
+    """'ready' to proceed, 'building' while the phone builds, 'failed' to stop.
 
-    Starts the one-time background build when the image is missing.
-    A failed build drops back to 'missing', so the next create retries
-    instead of wedging on a stale 'building' forever.
+    Starts the one-time background build when the image is missing. A failed
+    build stays 'failed' (with its reason) for GUEST_IMAGE_FAILED_COOLDOWN
+    seconds, so a create storm cannot turn one broken Dockerfile into an
+    endless rebuild-503 loop. After the cooldown a create tries once more,
+    and a manual `docker build` on the phone is picked up by the inspect
+    that runs before that retry.
     """
-    if guest_image_state() == "ready":
+    tag = _guest_image_tag(image)
+    if guest_image_state(tag) == "ready":
         return "ready"
     with _guest_image_lock:
-        if _guest_image["state"] == "building":
+        slot = _guest_image_slot_locked(tag)
+        if slot["state"] == "building":
             return "building"
-        _guest_image["state"] = "building"
-        _guest_image["at"] = time.time()
+        if slot["state"] == "failed" and time.time() - slot["at"] < GUEST_IMAGE_FAILED_COOLDOWN:
+            return "failed"
+        slot["state"] = "building"
+        slot["error"] = None
+        slot["at"] = time.time()
     threading.Thread(
         target=_build_guest_image_worker,
+        args=(tag,),
         name="neoos-guest-build",
         daemon=True,
     ).start()
     return "building"
+
+
+def guest_image_report() -> dict:
+    """Per-OS guest image state for /api/instances (console + admin page)."""
+    report = {}
+    for os_choice in sorted(OS_IMAGES):
+        tag = OS_IMAGES[os_choice]
+        state = guest_image_state(tag)
+        entry = {"image": tag, "state": state}
+        if state == "failed":
+            entry["error"] = guest_image_error(tag) or ""
+            entry["retry_after"] = guest_image_retry_after(tag)
+        report[os_choice] = entry
+    return report
+
+
+# The default image's state dict, kept as a module attribute for callers (and
+# tests) that reach for it directly.
+_guest_image = _guest_image_slot(GUEST_IMAGE)
 
 
 def container_ips(rows: list) -> dict:
@@ -841,7 +970,14 @@ class Handler(BaseHTTPRequestHandler):
                 "provider": "podroid",
                 "node": NODE_NAME,
                 "region": NODE_NAME,
+                # `guest_image` / `guest_image_error` describe the default
+                # (Ubuntu) image, which older consoles read; `guest_images`
+                # carries the state of every image the console can pick, so a
+                # failed build can be shown with its reason instead of a
+                # vague "preparing".
                 "guest_image": guest_image_state(),
+                "guest_image_error": guest_image_error(),
+                "guest_images": guest_image_report(),
                 "max_containers": MAX_CONTAINERS,
                 # Slots count guest containers only: the phone's own containers
                 # must not eat a visitor's slot.
@@ -1030,11 +1166,36 @@ class Handler(BaseHTTPRequestHandler):
             "sleep",
             "infinity",
         ]
-        if ensure_guest_image_async() != "ready":
+        build_state = ensure_guest_image_async(image)
+        if build_state != "ready":
+            if build_state == "failed":
+                detail = guest_image_error(image) or ""
+                self.send_json(
+                    503,
+                    {
+                        "error": "guest_image_build_failed",
+                        "image": image,
+                        "os": os_choice,
+                        "detail": detail,
+                        "retry_after": guest_image_retry_after(image),
+                        "message": (
+                            "게스트 이미지를 폰에서 만들다가 실패했어요. "
+                            + (detail[:200] + " " if detail else "")
+                            + "잠시 뒤 다시 시도하거나, 폰 터미널에서 docker build -t "
+                            + image
+                            + " "
+                            + GUEST_IMAGE_CONTEXTS.get(image, "docker/guest")
+                            + " 를 직접 실행해 원인을 확인해 줘."
+                        ),
+                    },
+                )
+                return
             self.send_json(
                 503,
                 {
                     "error": "guest_image_building",
+                    "image": image,
+                    "os": os_choice,
                     "message": "게스트 이미지를 폰에서 만드는 중이에요. 처음 한 번만 시간이 걸려요. 잠시 뒤 다시 눌러 주세요.",
                 },
             )
