@@ -136,6 +136,7 @@ function validCreateBody(text) {
   if (!['ubuntu', 'debian', 'alpine'].includes(body.os)) return null;
   if (body.instance_type !== undefined && (typeof body.instance_type !== 'string' || body.instance_type.length > 32)) return null;
   if (body.volume_gb !== undefined && (!Number.isInteger(body.volume_gb) || body.volume_gb < 1 || body.volume_gb > 64)) return null;
+  if (body.ssh_public_key !== undefined && (typeof body.ssh_public_key !== 'string' || body.ssh_public_key.length > 1024)) return null;
   return body;
 }
 

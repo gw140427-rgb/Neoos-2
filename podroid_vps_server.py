@@ -23,6 +23,7 @@ Safety rules kept in this file:
 """
 from __future__ import annotations
 
+import base64
 import hmac
 import json
 import os
@@ -936,6 +937,39 @@ def drop_term_session(name: str) -> None:
         session.close()
 
 
+# ---------------------------------------------------------------------------
+# SSH key injection at create time
+#
+# Guests are key-only and ship with no authorized key, so SSH used to be
+# unreachable until the owner hand-installed a key through the web
+# terminal — too many steps for the panel's audience. The panel now
+# offers an optional public-key field (remembered by the browser), and
+# the backend writes it into the guest right after `docker run`. The key
+# is strictly shape-checked and base64-wrapped into the guest, so it can
+# never break out of the echo it travels in.
+# ---------------------------------------------------------------------------
+SSH_KEY_RE = re.compile(
+    r"(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521)"
+    r" [A-Za-z0-9+/=]{40,}( .*)?"
+)
+
+
+def install_ssh_key(name: str, key: str) -> bool:
+    encoded = base64.b64encode(key.encode()).decode()
+    script = (
+        "mkdir -p /home/ubuntu/.ssh && "
+        f"echo {encoded} | base64 -d >> /home/ubuntu/.ssh/authorized_keys && "
+        "chown -R ubuntu:ubuntu /home/ubuntu/.ssh && "
+        "chmod 700 /home/ubuntu/.ssh && "
+        "chmod 600 /home/ubuntu/.ssh/authorized_keys"
+    )
+    try:
+        docker(["exec", name, "sh", "-c", script], timeout=20)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def cleanup_expired_containers(now: float | None = None) -> list:
     """Remove guest containers whose TTL has passed; returns removed names."""
     now = time.time() if now is None else now
@@ -1191,6 +1225,17 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
 
+        ssh_public_key = str(data.get("ssh_public_key", "")).strip()
+        if ssh_public_key and not SSH_KEY_RE.fullmatch(ssh_public_key):
+            self.send_json(
+                400,
+                {
+                    "error": "invalid_ssh_key",
+                    "message": "SSH 공개키 형식이 아니야. ssh-ed25519 또는 ssh-rsa 로 시작하는 공개키 한 줄이어야 해.",
+                },
+            )
+            return
+
         os_choice = str(data.get("os", "ubuntu")).strip().lower()
         image = OS_IMAGES.get(os_choice)
         if not image:
@@ -1360,12 +1405,16 @@ class Handler(BaseHTTPRequestHandler):
         # console re-syncs the list (with live numbers) right after a
         # create anyway. Metrics read "—" in this one response.
         view = instance_view(fresh[0], {}, None, container_ips(reloaded))
+        ssh_key_installed = False
+        if ssh_public_key:
+            ssh_key_installed = install_ssh_key(name, ssh_public_key)
         self.send_json(
             202,
             {
                 "accepted": True,
                 "provider": "podroid",
                 "instance": view,
+                "ssh_key_installed": ssh_key_installed,
                 "volume_gb": volume_gb,
                 "instance_type": instance_type,
                 "ttl_seconds": TTL_SECONDS,
