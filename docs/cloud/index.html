@@ -453,7 +453,7 @@ input:disabled,select:disabled{opacity:.55}
     <div class="code"><span id="sshCmd">ssh ubuntu@&lt;서버 IP&gt;</span><button type="button" id="copySsh">복사</button></div>
     <p>비밀번호 접속</p>
     <div class="code"><span id="sshPwd">비밀번호 인증 비활성화</span><button type="button" id="copyPwd" disabled>복사 안 됨</button></div>
-    <p class="hint">부팅 직후 1~2분은 SSH가 늦게 열릴 수 있어. AI 도구는 ask-cli 탭의 한 줄 설치를 붙여 넣으면 돼.</p>
+    <p class="hint">이 주소는 폰 안(Podroid 셸)에서 접속할 때 쓰는 내부 주소예요. 밖에서는 서버 카드의 웹 터미널을 써 주세요. 부팅 직후 1~2분은 SSH가 늦게 열릴 수 있어. AI 도구는 ask-cli 탭의 한 줄 설치를 붙여 넣으면 돼.</p>
     <div class="modal-actions">
       <button type="button" class="btn ghost" id="termClose">닫기</button>
     </div>
@@ -1186,7 +1186,12 @@ async function sendAction(inst,action,extra){
 function openTerminal(inst){
   $('modalInstName').textContent=inst.name||inst.id;
   const ip=(inst.ip&&String(inst.ip).indexOf('할당')<0)?inst.ip:'';
-  $('sshCmd').textContent=ip?('ssh ubuntu@'+ip):'ssh ubuntu@<서버 IP>';
+  // 게스트 SSH는 컨테이너 포트(예: 8101->2222/tcp 의 2222)로 열려 있다.
+  // 포트 없이 보여 주면 그대로 복사해 붙여도 접속이 안 되니 명시한다.
+  let sshPort='';
+  const pm=String(inst.ports||'').match(/->(\d+)/);
+  if(pm&&pm[1]!=='22')sshPort='-p '+pm[1]+' ';
+  $('sshCmd').textContent=ip?('ssh '+sshPort+'ubuntu@'+ip):'ssh ubuntu@<서버 IP>';
   $('sshPwd').textContent=inst.local?'연습용 서버 · SSH 키 없음':'비밀번호 인증 비활성화';
   $('termModal').hidden=false;
   log('터미널 접속 모달 열림: '+(inst.name||inst.id)+' ('+ip+')');
