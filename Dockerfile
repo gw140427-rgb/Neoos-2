@@ -48,6 +48,30 @@ with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as archive:
 os.chmod("/usr/local/bin/docker", 0o755)
 PY
 
+# 게스트 SSH 공개 터널용 bore 클라이언트 (ekzhang/bore). ngrok TCP는 카드
+# 인증이 필요해서, 가입·카드 없는 bore.pub 릴레이로 게스트 포트를 연다.
+# 바이너리가 없으면 백엔드는 터널 없이(폰 로컬 접속만) 동작한다.
+ARG BORE_VERSION=0.6.0
+RUN python3 - <<'PY'
+import io, os, tarfile, urllib.request
+
+arch = {"amd64": "x86_64", "arm64": "aarch64"}.get(os.environ.get("TARGETARCH") or "amd64")
+if arch is None:
+    raise SystemExit("unsupported TARGETARCH for bore: " + (os.environ.get("TARGETARCH") or "?"))
+version = os.environ.get("BORE_VERSION", "0.6.0")
+url = f"https://github.com/ekzhang/bore/releases/download/v{version}/bore-v{version}-{arch}-unknown-linux-musl.tar.gz"
+blob = urllib.request.urlopen(url, timeout=180).read()
+with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as archive:
+    member = next(
+        m for m in archive.getmembers()
+        if m.isfile() and m.name.rstrip("/").rsplit("/", 1)[-1] == "bore"
+    )
+    source = archive.extractfile(member)
+    with open("/usr/local/bin/bore", "wb") as target:
+        target.write(source.read())
+os.chmod("/usr/local/bin/bore", 0o755)
+PY
+
 # UID 1000: Hugging Face Spaces 가 컨테이너를 이 uid 로 실행한다.
 RUN docker --version \
     && useradd --create-home --uid 1000 --shell /usr/sbin/nologin neoos \

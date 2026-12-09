@@ -28,6 +28,7 @@ import hmac
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -766,6 +767,11 @@ def instance_view(row: list, stats: dict, now: float | None = None, ips: dict | 
         # It is a phone-local address — reachable from the phone/LAN via
         # the published host port, never a public IP (carrier CGNAT).
         "ip": internal_ip or "할당 없음 (Podroid 로컬)",
+        # Public SSH endpoint (bore.pub:<port>) while the guest's tunnel
+        # is up; None until the tunnel reports its port, and always None
+        # when tunnels are disabled. This is the only guest address
+        # reachable from the open internet.
+        "ssh_public": public_ssh_address(name),
         # Guests run as root inside their own container (the Docker
         # default — the guest image has no USER directive). That root is
         # contained by the create-time isolation: cap-drop=ALL,
@@ -970,6 +976,111 @@ def install_ssh_key(name: str, key: str) -> bool:
         return False
 
 
+# ---------------------------------------------------------------------------
+# Public SSH tunnels (bore)
+#
+# Guests publish their SSH port on the phone only — carrier CGNAT means
+# there is no public route in. ngrok's TCP endpoints need credit-card
+# verification, so each guest instead gets a public TCP endpoint from
+# bore.pub: no account, no card, one `bore` process per guest forwarding
+# its published host port. The address is random per tunnel and lives
+# exactly as long as the guest does. SSH stays key-only, so the open
+# port exposes nothing beyond the login prompt. Set SSH_TUNNEL=off (or
+# ship an image without the bore binary) and everything degrades to the
+# phone-local behaviour.
+# ---------------------------------------------------------------------------
+BORE_BIN = shutil.which("bore")
+BORE_SERVER = os.environ.get("BORE_SERVER", "bore.pub").strip() or "bore.pub"
+SSH_TUNNEL_ENABLED = os.environ.get("SSH_TUNNEL", "on").strip().lower() not in ("0", "off", "no")
+BORE_PORT_RE = re.compile(r"(?:remote_port=|listening at [^ :]+:)(\d{2,5})")
+
+_tunnels: dict = {}
+_tunnels_lock = threading.Lock()
+
+
+def start_ssh_tunnel(name: str, host_port: int) -> None:
+    if not SSH_TUNNEL_ENABLED or not BORE_BIN:
+        return
+    with _tunnels_lock:
+        current = _tunnels.get(name)
+        if current is not None and current["proc"].poll() is None:
+            return
+        try:
+            proc = subprocess.Popen(
+                [BORE_BIN, "local", str(host_port), "--to", BORE_SERVER],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+        except OSError:
+            return
+        entry = {"proc": proc, "public": None}
+        _tunnels[name] = entry
+
+    def watch() -> None:
+        try:
+            for line in proc.stdout or []:
+                match = BORE_PORT_RE.search(line)
+                if match:
+                    with _tunnels_lock:
+                        if _tunnels.get(name) is entry:
+                            entry["public"] = f"{BORE_SERVER}:{match.group(1)}"
+        except (OSError, ValueError):
+            pass
+
+    threading.Thread(target=watch, name=f"bore-{name}", daemon=True).start()
+
+
+def stop_ssh_tunnel(name: str) -> None:
+    with _tunnels_lock:
+        entry = _tunnels.pop(name, None)
+    if entry is not None:
+        try:
+            entry["proc"].terminate()
+        except OSError:
+            pass
+
+
+def stop_all_ssh_tunnels() -> None:
+    with _tunnels_lock:
+        names = list(_tunnels)
+    for tunnel_name in names:
+        stop_ssh_tunnel(tunnel_name)
+
+
+def public_ssh_address(name: str) -> str | None:
+    with _tunnels_lock:
+        entry = _tunnels.get(name)
+        return entry["public"] if entry else None
+
+
+def sweep_ssh_tunnels() -> None:
+    """(Re)start tunnels for managed guests that are already running.
+
+    Used at boot: the backend container restarts far more often than the
+    guests do, and a guest without its tunnel silently loses its public
+    SSH address until the next create.
+    """
+    if not SSH_TUNNEL_ENABLED or not BORE_BIN:
+        return
+    try:
+        rows = list_containers()
+    except (OSError, subprocess.SubprocessError):
+        return
+    for row in rows:
+        if row_labels(row).get(MANAGED_LABEL) != MANAGED_VALUE:
+            continue
+        if (row[2] or "").lower() != "running":
+            continue
+        for host_port, container_port, _proto in PORT_MAPPING_RE.findall(
+            row[6] if len(row) > 6 else ""
+        ):
+            if int(container_port) == CONTAINER_PORT:
+                start_ssh_tunnel(row[1], int(host_port))
+                break
+
+
 def cleanup_expired_containers(now: float | None = None) -> list:
     """Remove guest containers whose TTL has passed; returns removed names."""
     now = time.time() if now is None else now
@@ -990,6 +1101,7 @@ def cleanup_expired_containers(now: float | None = None) -> list:
             docker(["rm", "-f", row[1]], timeout=45)
         except (OSError, subprocess.SubprocessError):
             continue
+        stop_ssh_tunnel(row[1])
         clear_ttl_override(row[0])
         removed.append(row[1])
     return removed
@@ -1408,6 +1520,7 @@ class Handler(BaseHTTPRequestHandler):
         ssh_key_installed = False
         if ssh_public_key:
             ssh_key_installed = install_ssh_key(name, ssh_public_key)
+        start_ssh_tunnel(name, host_port)
         self.send_json(
             202,
             {
@@ -1721,6 +1834,7 @@ class Handler(BaseHTTPRequestHandler):
             self.docker_failed(exc)
             return
         drop_term_session(name)
+        stop_ssh_tunnel(name)
         clear_ttl_override(target[0])
         # Verify, like create does: report only what Docker shows now.
         # Without this, a removal that did not actually take would still
@@ -1764,12 +1878,14 @@ def main() -> int:
     # a create that arrives while the image builds is refused with 503,
     # so having the build already running (or done) makes that rare.
     ensure_guest_image_async()
+    sweep_ssh_tunnels()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nStopping NeoOS Podroid VPS API.")
     finally:
+        stop_all_ssh_tunnels()
         server.server_close()
     return 0
 
