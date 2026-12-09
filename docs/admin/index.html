@@ -553,8 +553,16 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
     var containers = diag.containers;
     var visibleCount = containers.filter(function (c) { return c.visible; }).length;
     if (badge) { badge.textContent = '전체 ' + containers.length + '개 · 표시 ' + visibleCount + '개'; badge.className = 'pill ok'; }
-    var imageState = data.guest_image === 'ready' ? '준비됨' : (data.guest_image === 'building' ? '빌드 중' : '아직 없음');
-    meta.innerHTML = '게스트 이미지: <b>' + esc(imageState) + '</b> · 폰의 컨테이너 <b>' + containers.length + '</b>개 중 목록에 표시되는 건 <b>' + visibleCount + '</b>개예요.';
+    var imageState = data.guest_image === 'ready' ? '준비됨' : (data.guest_image === 'building' ? '빌드 중' : (data.guest_image === 'failed' ? '빌드 실패' : '아직 없음'));
+    var imageNote = (data.guest_image === 'failed' && data.guest_image_error) ? ' <span class="mono">(' + esc(data.guest_image_error) + ')</span>' : '';
+    var perImage = '';
+    if (data.guest_images) {
+      perImage = ' · 이미지별: ' + Object.keys(data.guest_images).sort().map(function (key) {
+        var item = data.guest_images[key] || {};
+        return esc(key) + '=' + esc(item.state || '?');
+      }).join(', ');
+    }
+    meta.innerHTML = '게스트 이미지: <b>' + esc(imageState) + '</b>' + imageNote + perImage + ' · 폰의 컨테이너 <b>' + containers.length + '</b>개 중 목록에 표시되는 건 <b>' + visibleCount + '</b>개예요.';
     if (!containers.length) {
       if (empty) { empty.hidden = false; empty.textContent = '폰에 컨테이너가 하나도 없어요. 백엔드(compose)부터 켜져 있는지 확인해 주세요.'; }
       table.hidden = true;

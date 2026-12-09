@@ -352,6 +352,148 @@ class PodroidPanelTests(unittest.TestCase):
         # Inside the guest you are root; the promise is guests-only.
         self.assertEqual(payload["instance"]["user"], "root")
 
+    # -- guest images -------------------------------------------------------
+    def _reset_guest_image_states(self):
+        with podroid_vps_server._guest_image_lock:
+            for tag in (podroid_vps_server.GUEST_IMAGE, podroid_vps_server.GUEST_ALPINE_IMAGE):
+                podroid_vps_server._guest_image_slot_locked(tag).update(
+                    {"state": "unknown", "error": None, "at": 0.0}
+                )
+
+    def _wait_for_build(self, tag, timeout=5):
+        """Wait for the background build of this tag to stop running."""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            with podroid_vps_server._guest_image_lock:
+                state = podroid_vps_server._guest_image_slot_locked(tag)["state"]
+            if state != "building":
+                return state
+            time.sleep(0.02)
+        return "building"
+
+    def test_created_alpine_guest_runs_the_alpines_own_image(self):
+        # The Alpine choice is the ultra-light image, built from its own
+        # context on the phone. It must not run (or wait for) the Ubuntu
+        # image, and building one must not mark the other ready.
+        fake = FakeDocker()
+        fake.fail_on = {"image"}
+        self._reset_guest_image_states()
+        with self.panel(fake):
+            status, _, body = self.request(
+                "POST", "/api/instances", {"name": "guest-light", "os": "alpine"}, headers=self.authed()
+            )
+            self.assertEqual(status, 503, body)
+            refused = json.loads(body)
+            self.assertEqual(refused["error"], "guest_image_building")
+            self.assertEqual(refused["image"], podroid_vps_server.GUEST_ALPINE_IMAGE)
+            self.assertEqual(self._wait_for_build(podroid_vps_server.GUEST_ALPINE_IMAGE), "ready")
+            self.assertEqual(
+                podroid_vps_server.guest_image_state(podroid_vps_server.GUEST_IMAGE), "missing"
+            )
+            fake.fail_on = set()
+            status, _, body = self.request(
+                "POST", "/api/instances", {"name": "guest-light", "os": "alpine"}, headers=self.authed()
+            )
+        self.assertEqual(status, 202, body)
+        run = [call for call in fake.calls if call[1] == "run"][0]
+        self.assertEqual(run[-3], podroid_vps_server.GUEST_ALPINE_IMAGE)
+        build = [call for call in fake.calls if call[1] == "build"][0]
+        self.assertEqual(build[build.index("-t") + 1], podroid_vps_server.GUEST_ALPINE_IMAGE)
+        self.assertTrue(build[-1].endswith("docker/guest-alpine"), build[-1])
+        self.assertNotIn(podroid_vps_server.GUEST_IMAGE, [call[-3] for call in fake.calls if call[1] == "run"])
+        self.assertEqual(json.loads(body)["instance"]["os"], "Alpine Linux")
+
+    def test_a_failed_build_is_reported_instead_of_looping_forever(self):
+        # A broken Dockerfile used to leave "missing", so every create
+        # restarted the same failing build and the console just saw
+        # 503-building forever, with no reason anywhere. Now the failure is
+        # 
+        # remembered with its reason and a create says what broke.
+        fake = FakeDocker()
+        fake.fail_on = {"image", "build"}
+        self._reset_guest_image_states()
+        with self.panel(fake):
+            status, _, body = self.request(
+                "POST", "/api/instances", {"name": "guest-two", "os": "ubuntu"}, headers=self.authed()
+            )
+            self.assertEqual(status, 503, body)
+            self.assertEqual(json.loads(body)["error"], "guest_image_building")
+            self.assertEqual(self._wait_for_build(podroid_vps_server.GUEST_IMAGE), "failed")
+            status, _, body = self.request(
+                "POST", "/api/instances", {"name": "guest-two", "os": "ubuntu"}, headers=self.authed()
+            )
+            self.assertEqual(status, 503, body)
+            failed = json.loads(body)
+            self.assertEqual(failed["error"], "guest_image_build_failed")
+            self.assertEqual(failed["os"], "ubuntu")
+            self.assertEqual(failed["image"], podroid_vps_server.GUEST_IMAGE)
+            self.assertIn("boom", failed["detail"])
+            self.assertGreater(failed["retry_after"], 0)
+            # No second rebuild attempts while the cooldown runs.
+            self.assertEqual(len([call for call in fake.calls if call[1] == "build"]), 1)
+            status, _, body = self.request(headers=self.authed())
+        listing = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual(listing["guest_image"], "failed")
+        self.assertIn("boom", listing["guest_image_error"])
+        self.assertEqual(listing["guest_images"]["ubuntu"]["state"], "failed")
+        self.assertIn("boom", listing["guest_images"]["ubuntu"]["error"])
+        self.assertGreater(listing["guest_images"]["ubuntu"]["retry_after"], 0)
+        # The other image is not dragged down with it.
+        self.assertEqual(listing["guest_images"]["alpine"]["state"], "missing")
+
+    def test_a_failed_build_is_retried_once_the_cooldown_passes(self):
+        fake = FakeDocker()
+        fake.fail_on = {"image", "build"}
+        self._reset_guest_image_states()
+        with mock.patch.object(podroid_vps_server, "GUEST_IMAGE_FAILED_COOLDOWN", 0.0), self.panel(fake):
+            self.request(
+                "POST", "/api/instances", {"name": "guest-two", "os": "ubuntu"}, headers=self.authed()
+            )
+            self.assertEqual(self._wait_for_build(podroid_vps_server.GUEST_IMAGE), "failed")
+            self.assertEqual(len([call for call in fake.calls if call[1] == "build"]), 1)
+            status, _, body = self.request(
+                "POST", "/api/instances", {"name": "guest-two", "os": "ubuntu"}, headers=self.authed()
+            )
+            self.assertEqual(status, 503, body)
+            self.assertEqual(json.loads(body)["error"], "guest_image_building")
+            self.assertEqual(self._wait_for_build(podroid_vps_server.GUEST_IMAGE), "failed")
+            self.assertEqual(len([call for call in fake.calls if call[1] == "build"]), 2)
+
+    def test_a_ready_image_needs_no_build_or_inspect(self):
+        fake = FakeDocker()
+        self._reset_guest_image_states()
+        with podroid_vps_server._guest_image_lock:
+            podroid_vps_server._guest_image_slot_locked(podroid_vps_server.GUEST_ALPINE_IMAGE).update(
+                {"state": "ready", "error": None, "at": time.time()}
+            )
+        with self.panel(fake):
+            status, _, body = self.request(
+                "POST", "/api/instances", {"name": "guest-light", "os": "alpine"}, headers=self.authed()
+            )
+        self.assertEqual(status, 202, body)
+        self.assertEqual([call for call in fake.calls if call[1] == "build"], [])
+
+    def test_ubuntu_and_debian_share_the_ubuntu_base_honestly(self):
+        # One lightweight Ubuntu image serves both choices (a second Debian
+        # base would double the phone's build work for nothing). The list
+        # reports the image that actually runs, not the label the visitor
+        # clicked.
+        fake = FakeDocker()
+        self._reset_guest_image_states()
+        with podroid_vps_server._guest_image_lock:
+            podroid_vps_server._guest_image_slot_locked(podroid_vps_server.GUEST_IMAGE).update(
+                {"state": "ready", "error": None, "at": time.time()}
+            )
+        with self.panel(fake):
+            status, _, body = self.request(
+                "POST", "/api/instances", {"name": "guest-deb", "os": "debian"}, headers=self.authed()
+            )
+        self.assertEqual(status, 202, body)
+        run = [call for call in fake.calls if call[1] == "run"][0]
+        self.assertEqual(run[-3], podroid_vps_server.GUEST_IMAGE)
+        self.assertEqual(json.loads(body)["instance"]["os"], "Ubuntu 26.04 LTS")
+
     def test_public_free_slot_spec_matches_the_console(self):
         self.assertEqual(podroid_vps_server.CPU_LIMIT, "1")
         self.assertEqual(podroid_vps_server.MEMORY_LIMIT, "512m")
