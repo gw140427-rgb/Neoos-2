@@ -807,6 +807,135 @@ def clip_output(text) -> tuple:
     return value[:EXEC_MAX_OUTPUT] + "\n…(출력 8192자 초과로 잘림)", True
 
 
+# ---------------------------------------------------------------------------
+# Persistent web-terminal sessions
+#
+# The web terminal used to run every command in a brand-new `sh -c`, so
+# `cd`, `export` and everything else a real terminal remembers evaporated
+# between commands. Now each guest gets one long-lived shell
+# (`docker exec -i <name> sh`) brokered by the backend: a command goes to
+# the shell's stdin, then a sentinel printf carrying the exit code marks
+# the end of its output. Shell state (cwd, env, variables) survives
+# across commands like a real terminal. Still not a PTY — full-screen
+# interactive programs (vim, top) cannot run — and stdout/stderr arrive
+# merged, exactly as a terminal shows them.
+# ---------------------------------------------------------------------------
+TERM_TIMEOUT = 25  # seconds per terminal command before the shell is reset
+
+
+class TermTimeout(Exception):
+    def __init__(self, partial: str):
+        super().__init__("terminal command timed out")
+        self.partial = partial
+
+
+class TermSession:
+    def __init__(self, container: str):
+        self.container = container
+        self.proc = subprocess.Popen(
+            ["docker", "exec", "-i", container, "sh"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+        self.lock = threading.Lock()
+        self.cond = threading.Condition()
+        self.buf = ""
+        self.counter = 0
+        self.dead = False
+        self.reader = threading.Thread(target=self._pump, daemon=True)
+        self.reader.start()
+
+    def _pump(self) -> None:
+        try:
+            while True:
+                chunk = os.read(self.proc.stdout.fileno(), 4096)
+                if not chunk:
+                    break
+                with self.cond:
+                    self.buf += chunk.decode("utf-8", "replace")
+                    self.cond.notify_all()
+        except OSError:
+            pass
+        with self.cond:
+            self.dead = True
+            self.cond.notify_all()
+
+    def close(self) -> None:
+        try:
+            self.proc.kill()
+        except OSError:
+            pass
+
+    def run(self, command: str, timeout: int) -> tuple:
+        with self.lock:
+            if self.dead or self.proc.poll() is not None:
+                raise OSError("terminal shell is not running")
+            self.counter += 1
+            marker = f"__NEOOS_END_{self.counter}__:"
+            try:
+                self.proc.stdin.write(
+                    (command + "\nprintf '\\n" + marker + "%s\\n' \"$?\"\n").encode()
+                )
+                self.proc.stdin.flush()
+            except (OSError, ValueError) as exc:
+                self.dead = True
+                raise OSError("terminal shell write failed") from exc
+            deadline = time.monotonic() + timeout
+            with self.cond:
+                while True:
+                    idx = self.buf.find(marker)
+                    if idx >= 0:
+                        end = self.buf.find("\n", idx)
+                        code_text = self.buf[
+                            idx + len(marker): end if end >= 0 else len(self.buf)
+                        ]
+                        output = self.buf[:idx]
+                        self.buf = self.buf[end + 1:] if end >= 0 else ""
+                        if output.endswith("\n"):
+                            output = output[:-1]
+                        try:
+                            code = int(code_text.strip())
+                        except ValueError:
+                            code = 0
+                        return output, code
+                    if self.dead:
+                        raise OSError("terminal shell exited")
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        partial = self.buf
+                        self.buf = ""
+                        self.close()
+                        self.dead = True
+                        raise TermTimeout(partial)
+                    self.cond.wait(remaining)
+
+
+_term_sessions: dict = {}
+_term_sessions_lock = threading.Lock()
+
+
+def get_term_session(name: str) -> TermSession:
+    with _term_sessions_lock:
+        session = _term_sessions.get(name)
+        if session is not None and (
+            session.dead or session.proc.poll() is not None
+        ):
+            _term_sessions.pop(name, None)
+            session = None
+        if session is None:
+            session = TermSession(name)
+            _term_sessions[name] = session
+        return session
+
+
+def drop_term_session(name: str) -> None:
+    with _term_sessions_lock:
+        session = _term_sessions.pop(name, None)
+    if session is not None:
+        session.close()
+
+
 def cleanup_expired_containers(now: float | None = None) -> list:
     """Remove guest containers whose TTL has passed; returns removed names."""
     now = time.time() if now is None else now
@@ -1286,6 +1415,8 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, subprocess.SubprocessError) as exc:
             self.docker_failed(exc)
             return
+        if action in ("stop", "reboot"):
+            drop_term_session(name)
         self.send_json(
             202,
             {"accepted": True, "id": name, "action": action, "container_id": target[0]},
@@ -1467,39 +1598,35 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(409, {"error": "container_not_running", "id": name})
             return
 
-        # `sh -c` keeps shell features (pipes, env, &&) working like a terminal.
-        # Guest containers mount nothing from the phone, so a command's reach
-        # stops at the container boundary.
+        # One persistent shell per guest (see TermSession above): shell
+        # state survives between commands like a real terminal. Guest
+        # containers mount nothing from the phone, so a command's reach
+        # still stops at the container boundary.
         try:
-            result = docker(["exec", name, "sh", "-c", command], timeout=EXEC_TIMEOUT)
-            code = result.returncode
-            raw_out, raw_err = result.stdout, result.stderr
-        except subprocess.CalledProcessError as exc:
-            code = exc.returncode
-            raw_out, raw_err = exc.stdout, exc.stderr
-        except subprocess.TimeoutExpired as exc:
-            stdout, stdout_cut = clip_output(exc.stdout)
-            stderr, stderr_cut = clip_output(exc.stderr)
+            session = get_term_session(name)
+            raw_out, code = session.run(command, timeout=TERM_TIMEOUT)
+        except TermTimeout as exc:
+            stdout, stdout_cut = clip_output(exc.partial)
             self.send_json(
                 504,
                 {
                     "error": "exec_timeout",
-                    "message": f"{EXEC_TIMEOUT}초 안에 끝나지 않았어. 긴 작업은 백그라운드로 돌려 줘.",
+                    "message": f"{TERM_TIMEOUT}초 안에 끝나지 않았어. 터미널을 새로 시작했으니 긴 작업은 백그라운드로 돌려 줘.",
                     "id": name,
                     "cmd": command,
                     "exit_code": None,
                     "stdout": stdout,
-                    "stderr": stderr,
-                    "truncated": stdout_cut or stderr_cut,
+                    "stderr": "",
+                    "truncated": stdout_cut,
                 },
             )
             return
         except (OSError, subprocess.SubprocessError) as exc:
+            drop_term_session(name)
             self.docker_failed(exc)
             return
 
         stdout, stdout_cut = clip_output(raw_out)
-        stderr, stderr_cut = clip_output(raw_err)
         self.send_json(
             200,
             {
@@ -1507,8 +1634,8 @@ class Handler(BaseHTTPRequestHandler):
                 "cmd": command,
                 "exit_code": code,
                 "stdout": stdout,
-                "stderr": stderr,
-                "truncated": stdout_cut or stderr_cut,
+                "stderr": "",
+                "truncated": stdout_cut,
             },
         )
 
@@ -1544,6 +1671,7 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, subprocess.SubprocessError) as exc:
             self.docker_failed(exc)
             return
+        drop_term_session(name)
         clear_ttl_override(target[0])
         # Verify, like create does: report only what Docker shows now.
         # Without this, a removal that did not actually take would still
