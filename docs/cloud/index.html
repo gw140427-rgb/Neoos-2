@@ -1496,8 +1496,6 @@ async function deploy(){
   const cpu=Math.min(plan.cpu,NODE_MAX.cpu);
   const memMb=Math.min(plan.memMb,NODE_MAX.memMb);
   const memText=memMb>=1024?(memMb/1024)+'GB':memMb+'MB';
-  if(!window.confirm('[가상 서버 만들기]\n\n이름: '+name+'\n리눅스: '+osData.name+'\n사양: '+cpu+' vCPU · '+memText+' (저장 '+disk+'GB)\n위치: '+(region==='tokyo'?'도쿄':'서울')+'\n\n지금 만들까요?'))return;
-
   const btn=$('deploy-btn');
   btn.disabled=true;
   btn.textContent='⏳ 서버를 만드는 중이에요...';
