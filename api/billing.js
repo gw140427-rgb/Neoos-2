@@ -101,12 +101,7 @@ function billingState(config) {
     checkout_mode: config.checkoutMode,
     webhook: config.webhookReady ? 'ready' : 'pending',
     redeem: redeemSourceLabel(config),
-    reset_tickets: dbConfig().ready ? 'ready' : 'pending',
-    missing: [
-      config.checkoutReady ? null : 'PAYMENT_CHECKOUT_URL',
-      config.webhookReady ? null : 'PAYMENT_WEBHOOK_SECRET',
-      dbConfig().ready ? null : 'SUPABASE_SERVICE_ROLE_KEY'
-    ].filter(Boolean)
+    reset_tickets: dbConfig().ready ? 'ready' : 'pending'
   };
 }
 
@@ -126,10 +121,7 @@ async function requireUser(req, res) {
 function notConfigured(res) {
   return json(res, 503, {
     error: 'billing_not_configured',
-    message:
-      '플랜 저장소가 아직 연결되지 않았어. Vercel 환경변수에 SUPABASE_SERVICE_ROLE_KEY 를 넣고 ' +
-      'supabase/migrations 의 SQL 을 한 번 실행하면 실제 플랜·초기화권이 켜져.',
-    missing: dbConfig().ready ? [] : ['SUPABASE_SERVICE_ROLE_KEY']
+    message: '플랜 저장소가 아직 연결되지 않았어. 운영자가 연결하면 리딤 코드로 업그레이드할 수 있어.'
   });
 }
 
@@ -151,7 +143,7 @@ async function handleStatus(req, res, config) {
       limits: limits(),
       features: { free: featuresFor(PLANS.FREE), paid: featuresFor(PLANS.PAID) },
       billing,
-      note: 'SUPABASE_SERVICE_ROLE_KEY 가 없어서 서버는 미리보기 상태야. 리딤 코드도 저장할 수 없어.'
+      note: '서버 한도가 아직 연결되지 않아 미리보기 상태야. 리딤 코드도 저장할 수 없어.'
     });
   }
 
@@ -159,7 +151,7 @@ async function handleStatus(req, res, config) {
   if (!entitlements.ok) {
     return json(res, 502, {
       error: 'billing_unavailable',
-      message: '플랜 정보를 읽지 못했어. (supabase/migrations 적용 여부 확인)',
+      message: '플랜 정보를 읽지 못했어. 잠시 뒤에 다시 시도해줘.',
       billing
     });
   }
@@ -195,9 +187,7 @@ async function handleCheckout(req, res, user, config) {
   if (!config.checkoutReady) {
     return json(res, 503, {
       error: 'billing_pending',
-      message:
-        '카드 결제는 아직 연결되지 않았어 (PAYMENT_CHECKOUT_URL 없음). 지금은 리딤 코드로 실제 업그레이드할 수 있어.',
-      missing: ['PAYMENT_CHECKOUT_URL', config.webhookReady ? null : 'PAYMENT_WEBHOOK_SECRET'].filter(Boolean),
+      message: '카드 결제는 아직 연결되지 않았어. 지금은 리딤 코드로 열 수 있어.',
       redeem: redeemSourceLabel(config)
     });
   }
@@ -257,7 +247,7 @@ async function handleCheckout(req, res, user, config) {
     if (!url || !/^https?:\/\//i.test(String(url))) {
       return json(res, 502, {
         error: 'checkout_url_missing',
-        message: '결제 서버가 결제 주소를 돌려주지 않았어. PAYMENT_CHECKOUT_URL 응답 형식을 확인해줘.'
+        message: '결제 서버가 결제 주소를 돌려주지 않았어. 잠시 뒤에 다시 시도해줘.'
       });
     }
     return json(res, 200, { ok: true, mode: 'api', url, provider: config.provider });
@@ -310,7 +300,7 @@ async function handleRedeem(req, res, user, config, body) {
   if (!result.ok) {
     return json(res, 502, {
       error: 'redeem_failed',
-      message: '코드 확인에 실패했어. (supabase/migrations 적용 여부 확인)'
+      message: '코드 확인에 실패했어. 잠시 뒤에 다시 시도해줘.'
     });
   }
   const data = result.data || {};
@@ -354,7 +344,7 @@ async function handleResetTicket(req, res, user, body) {
     if (data.error === 'no_ticket') {
       return json(res, 409, {
         error: 'no_ticket',
-        message: '초기화권이 없어. 업그레이드하면 초기화권이 같이 들어와.',
+        message: '초기화권이 없어. 리딤 코드로 열면 초기화권이 같이 들어와.',
         reset_tickets: 0
       });
     }

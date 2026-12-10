@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#05060c">
-<meta name="description" content="Neo-1 Plus / Neo-1 — 직접 학습시킨 AI 모델과 실제로 대화하는 페이지. 양양이 직접 운영하는 작은 서버에서 실시간으로 답합니다.">
+<meta name="description" content="Neo-2.0 · Neo-2.0 Mini · Neo-1 Plus · Neo-1 — 직접 학습시킨 AI 모델과 실제로 대화하는 페이지. 양양이 직접 운영하는 작은 서버에서 실시간으로 답합니다.">
 <title>Neo AI 채팅 · NeoOS</title>
 <link rel="canonical" href="https://neoos-2.vercel.app/ai">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="NeoOS">
 <meta property="og:title" content="Neo AI 채팅 · NeoOS">
-<meta property="og:description" content="Neo-1 Plus / Neo-1 — 직접 학습시킨 AI 모델과 실제로 대화하는 페이지. 양양이 직접 운영하는 작은 서버에서 실시간으로 답합니다.">
+<meta property="og:description" content="Neo-2.0 · Neo-2.0 Mini · Neo-1 Plus · Neo-1 — 직접 학습시킨 AI 모델과 실제로 대화하는 페이지. 양양이 직접 운영하는 작은 서버에서 실시간으로 답합니다.">
 <meta property="og:url" content="https://neoos-2.vercel.app/ai">
 <meta name="twitter:card" content="summary">
 <style>
@@ -24,6 +24,10 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:12p
 .logo{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-weight:900;font-size:18px;color:#fff;background:conic-gradient(from 200deg,#7c3aed,#22d3ee,#f472b6,#7c3aed)}
 .brand b{font-size:1.02rem}.brand small{display:block;color:var(--muted);font-size:.7rem;letter-spacing:.06em}
 .back{font-size:.8rem;color:var(--muted);text-decoration:none;border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px}
+.appnav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px}
+.appnav a{text-decoration:none;font-size:.8rem;color:var(--muted);padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:#0a101c;white-space:nowrap}
+.appnav a:hover{color:#fff;border-color:var(--cyan)}
+.appnav a.active{color:#fff;background:linear-gradient(135deg,#0b5c8a,#0e7490);border-color:#1c9ac4;font-weight:700}
 .headright{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .authbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .authbar[hidden]{display:none}
@@ -86,6 +90,18 @@ button.send:disabled{opacity:.45;cursor:wait}
       <a class="back" href="/">← 홈으로</a>
     </div>
   </header>
+
+  <nav class="appnav" aria-label="NeoOS 앱">
+    <a href="/" data-app="home">🏠 홈</a>
+    <a href="/cloud" data-app="cloud">☁ Cloud</a>
+    <a href="/ai" class="active" data-app="ai">🤖 AI</a>
+    <a href="/ask" data-app="ask">⌨ ask-cli</a>
+    <a href="/editor" data-app="editor">🎬 Studio</a>
+    <a href="/game" data-app="game">🍚 Game</a>
+    <a href="/neoos" data-app="neoos">💿 NeoOS 설치</a>
+    <a href="/archive" data-app="archive">◈ 전시관</a>
+    <a href="/pricing" data-app="pricing">₩ 요금 정책</a>
+  </nav>
 
   <h1>🤖 Neo 모델에게 물어보기</h1>
   <p class="sub">Neo-2.0·Neo-2.0 Mini·Neo-1 Plus·Neo-1 중 골라 대화할 수 있어요. 모델 서버가 연결되면 실시간으로 답하고, 연결되지 않으면 기기 안의 오프라인 응답으로 바로 대화할 수 있어요.</p>
@@ -301,10 +317,10 @@ form.addEventListener('submit', function(e){
       addMsg(res.body.message || '사용 한도를 넘었어요.', 'sys');
       chatHistory.pop(); saveChat();
     } else if (res.status === 403 && res.body.error === 'plan_required') {
-      addMsg(res.body.message || '이 모드는 유료 플랜 기능이에요.', 'sys');
+      addMsg(res.body.message || '이 모드는 리딤 코드로 여는 기능이에요.', 'sys');
       chatHistory.pop(); saveChat();
     } else if (res.status === 503) {
-      addMsg(res.body.message || 'AI 가 아직 설정되지 않았어요 (서버 환경변수 확인).', 'sys');
+      addMsg(res.body.message || 'AI 연결이 아직 안 됐어요. 잠시 뒤에 다시 해주세요.', 'sys');
       chatHistory.pop(); saveChat();
     } else {
       addMsg((res.body && res.body.message) || '답을 가져오지 못했어요. 잠시 뒤에 다시 해주세요.', 'sys');

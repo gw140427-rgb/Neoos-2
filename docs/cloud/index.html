@@ -191,12 +191,12 @@ input:disabled,select:disabled{opacity:.55}
       <div class="brand-mark" aria-hidden="true">☁</div>
       <div>
         <h1>NeoOS Cloud <span class="beta">무료</span></h1>
-        <p>버튼 몇 번으로 내 가상 서버를 만들고 켜고 껴 보세요.</p>
+        <p>버튼 몇 번으로 내 가상 서버를 만들고 켜고 꺼 보세요.</p>
       </div>
     </div>
     <div class="head-pills">
       <span class="pill" id="servicePill"><span class="pill-dot"></span> 연결 확인 중</span>
-      <span class="pill" id="slotPill" style="color:#bcdcff;border-color:#1c5a91;background:#0d1e31">무료 서버 0 / 4개 사용 중</span>
+      <span class="pill" id="slotPill" style="color:#bcdcff;border-color:#1c5a91;background:#0d1e31">무료 서버 0 / 2개 사용 중</span>
       <div class="authbar" data-neo-auth hidden>
         <span class="authuser" data-neo-auth-user hidden></span>
         <span class="authban" data-neo-auth-banned hidden>이용이 정지된 계정이에요</span>
@@ -207,11 +207,15 @@ input:disabled,select:disabled{opacity:.55}
   </header>
 
   <nav class="appnav" aria-label="NeoOS 앱">
-    <a href="/cloud" class="active" data-app="cloud">🚀 NeoOS Cloud</a>
-    <a href="/pricing">₩ 요금 정책</a>
-    <a href="/" data-app="home">🏠 NeoOS 홈</a>
-    <a href="/editor" data-app="editor">🎬 캡컷 스튜디오</a>
-    <a href="/game" data-app="game">🍚 콩밥 감옥</a>
+    <a href="/" data-app="home">🏠 홈</a>
+    <a href="/cloud" class="active" data-app="cloud">☁ Cloud</a>
+    <a href="/ai" data-app="ai">🤖 AI</a>
+    <a href="/ask" data-app="ask">⌨ ask-cli</a>
+    <a href="/editor" data-app="editor">🎬 Studio</a>
+    <a href="/game" data-app="game">🍚 Game</a>
+    <a href="/neoos" data-app="neoos">💿 NeoOS 설치</a>
+    <a href="/archive" data-app="archive">◈ 전시관</a>
+    <a href="/pricing" data-app="pricing">₩ 요금 정책</a>
   </nav>
 
   <div class="banner local" id="engineBanner" hidden><b>🟡 연습 모드</b><span id="engineText"></span></div>
@@ -258,7 +262,7 @@ input:disabled,select:disabled{opacity:.55}
       </div>
     </div>
     <div id="instances-list"></div>
-    <p class="hint">서버 카드의 버튼만 누르면 돼요 — <b>켜기·끄기·다시 시작·시간 연장·터미널·삭제</b>. 서버는 30분 뒤 자동으로 정리되니 필요하면 <b>⏱️ 30분 연장</b>을 눌러 주세요.</p>
+    <p class="hint">내 서버 카드의 버튼만 누르면 돼요 — <b>켜기·끄기·다시 시작·시간 연장·터미널·삭제</b>. 서버는 30분 뒤 자동으로 정리되니 필요하면 <b>⏱️ 30분 연장</b>을 눌러 주세요.</p>
   </section>
 
   <!-- 배포 -->
@@ -355,11 +359,11 @@ input:disabled,select:disabled{opacity:.55}
       <p class="hint" style="margin:4px 0 0">한 번만 넣으면 이 브라우저가 기억해서, 서버를 만들 때마다 자동으로 넣어 줘요. 공개키만 넣으세요 — 비밀키는 절대 넣지 마세요.</p>
     </div>
 
-    <button type="button" class="btn primary" id="deploy-btn" style="width:100%;margin-top:14px;padding:13px;font-size:.92rem">⚡ 우리 서버 만들기</button>
+    <button type="button" class="btn primary" id="deploy-btn" style="width:100%;margin-top:14px;padding:13px;font-size:.92rem">⚡ 새 가상 서버 만들기</button>
     <p class="hint" id="deployHint">서버를 만듭니다. 지금은 실제 결제가 없어요.</p>
     <p class="hint">⏱️ 만든 서버는 30분 뒤 자동으로 정리돼요. 필요하면 카드의 <b>30분 연장</b>을 눌러 주세요.</p>
 
-    <div class="status-log" id="status-log" role="status">무엇을 하고 있는지 여기에 보여 줄게요.</div>
+    <div class="status-log" id="status-log" role="status">[준비] 서버 목록을 확인하고 있어요.</div>
 
     <details id="advancedBox" style="display:none;margin-top:16px;border-top:1px solid var(--line);padding-top:12px">
       <summary style="color:var(--muted);cursor:pointer;font-size:.8rem">⚙️ 고급: 내 서버 주소·접속 토큰 (개발자 전용)</summary>
@@ -510,7 +514,7 @@ input:disabled,select:disabled{opacity:.55}
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
-const MAX_INSTANCES=4;
+const MAX_INSTANCES=2;
 const PROTECTED_ID=(typeof window!=='undefined'&&window.NEOOS_PROTECTED_ID)||'';
 const ASK_CLI_CMD='curl -fsSL https://raw.githubusercontent.com/gw140427-rgb/ask-cli/main/install.sh | bash';
 const KEYS={
@@ -768,27 +772,29 @@ function renderInstances(){
   const box=$('instances-list');
   box.replaceChildren();
   const slotPill=$('slotPill');
-  const guestCount=instances.filter(function(i){return i.managed==='guest';}).length;
+  const guests=instances.filter(isGuestInstance);
+  const infra=instances.filter(function(i){return !isGuestInstance(i);});
+  const guestCount=guests.length;
   if(slotPill)slotPill.textContent='무료 서버 '+guestCount+' / '+slotCapacity.max+'개 사용 중';
   $('total-count').textContent=guestCount+' / '+slotCapacity.max+'대';
   $('quotaBar').style.width=Math.min(100,guestCount/Math.max(1,slotCapacity.max)*100)+'%';
-  const running=instances.filter(function(i){return i.state==='running';}).length;
+  const running=guests.filter(function(i){return i.state==='running';}).length;
   $('running-count').textContent=running+'대';
   let soonest=0;
-  instances.forEach(function(i){
+  guests.forEach(function(i){
     const deadline=expiryDeadline(i);
     if(!i.protected&&deadline>Date.now()&&(!soonest||deadline<soonest))soonest=deadline;
   });
   $('next-expiry').textContent=soonest?formatStamp(soonest):'—';
 
-  if(!instances.length){
+  if(!guests.length){
     const empty=document.createElement('p');
     empty.className='muted';
     empty.textContent='아직 서버가 없어요. 아래에서 첫 서버를 만들어 보세요.';
     box.append(empty);
   }
 
-  instances.forEach(function(inst){
+  guests.forEach(function(inst){
     const card=document.createElement('div');
     const deadline=expiryDeadline(inst);
     const left=ttlLeft(inst);
@@ -891,18 +897,60 @@ function renderInstances(){
     card.append(main,actions);
     box.append(card);
   });
+  if(infra.length){
+    const head=document.createElement('p');
+    head.className='muted';
+    head.style.cssText='margin:18px 0 8px;font-weight:700;color:#8ea5c4';
+    head.textContent='운영 서비스 — 백엔드에서 돌아가는 것들이에요. 내 서버가 아니라서 지울 수 없어요.';
+    box.append(head);
+    infra.forEach(function(inst){
+      const row=document.createElement('div');
+      row.className='instance';
+      const main=document.createElement('div');
+      main.className='inst-main';
+      const icon=document.createElement('div');
+      icon.className='inst-icon';
+      icon.textContent=inst.icon||'⚙️';
+      const info=document.createElement('div');
+      info.style.minWidth='0';
+      const nameRow=document.createElement('div');
+      nameRow.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap';
+      const name=document.createElement('span');
+      name.className='inst-name';
+      name.textContent=inst.name||inst.id;
+      const state=document.createElement('span');
+      const stateText={running:'켜짐',stopped:'꺼짐',rebooting:'다시 시작 중',pending:'만드는 중',creating:'만드는 중'}[inst.state]||'확인 중';
+      state.className='state'+(inst.state==='stopped'?' stopped':(inst.state==='running'?'':' pending'));
+      state.textContent='● '+stateText;
+      nameRow.append(name,state);
+      const badge=document.createElement('span');
+      badge.className='badge-protected';
+      badge.textContent='🔒 지울 수 없음';
+      nameRow.append(badge);
+      const sub=document.createElement('div');
+      sub.className='inst-sub';
+      sub.textContent='백엔드 서비스'+(inst.uptime?' · 가동 '+inst.uptime:'');
+      info.append(nameRow,sub);
+      main.append(icon,info);
+      row.append(main);
+      box.append(row);
+    });
+  }
   renderDeployState();
+}
+function isGuestInstance(i){
+  return !!(i&&(i.managed==='guest'||i.local));
 }
 function guestCount(){
   let count=0;
-  instances.forEach(function(i){if(i&&i.managed==='guest')count+=1;});
+  instances.forEach(function(i){if(isGuestInstance(i))count+=1;});
   return count;
 }
 function renderDeployState(){
   const btn=$('deploy-btn');
   const used=guestCount();
   const full=used>=slotCapacity.max;
-  btn.textContent=full?'🚫 무료 서버 '+slotCapacity.max+'대를 다 썼어요 · 하나 정리해 주세요':'⚡ 우리 서버 만들기';
+  btn.textContent=full?'🚫 무료 서버 '+slotCapacity.max+'대를 다 썼어요 · 하나 정리해 주세요':'⚡ 새 가상 서버 만들기';
   btn.disabled=full;
   $('deployHint').hidden=false;
   $('deployHint').textContent=full

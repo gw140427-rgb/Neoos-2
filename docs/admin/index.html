@@ -19,6 +19,10 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:12p
 .brand b{font-size:1.02rem}.brand small{display:block;color:var(--muted);font-size:.7rem;letter-spacing:.06em}
 .headright{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .back{font-size:.8rem;color:var(--muted);text-decoration:none;border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px}
+.appnav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px}
+.appnav a{text-decoration:none;font-size:.8rem;color:var(--muted);padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:#0a101c;white-space:nowrap}
+.appnav a:hover{color:#fff;border-color:var(--cyan)}
+.appnav a.active{color:#fff;background:linear-gradient(135deg,#0b5c8a,#0e7490);border-color:#1c9ac4;font-weight:700}
 .authbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .authbar[hidden]{display:none}
 .authbtn{font:inherit;font-size:.8rem;font-weight:700;color:var(--text);border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px;cursor:pointer}
@@ -73,6 +77,18 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
       <a class="back" href="/">← 홈으로</a>
     </div>
   </header>
+
+  <nav class="appnav" aria-label="NeoOS 앱">
+    <a href="/" data-app="home">🏠 홈</a>
+    <a href="/cloud" data-app="cloud">☁ Cloud</a>
+    <a href="/ai" data-app="ai">🤖 AI</a>
+    <a href="/ask" data-app="ask">⌨ ask-cli</a>
+    <a href="/editor" data-app="editor">🎬 Studio</a>
+    <a href="/game" data-app="game">🍚 Game</a>
+    <a href="/neoos" data-app="neoos">💿 NeoOS 설치</a>
+    <a href="/archive" data-app="archive">◈ 전시관</a>
+    <a href="/pricing" data-app="pricing">₩ 요금 정책</a>
+  </nav>
 
   <!-- 기본 화면: 아무것도 없는 페이지 -->
   <section class="card" id="notFound">

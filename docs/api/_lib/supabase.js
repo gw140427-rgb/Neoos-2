@@ -79,7 +79,7 @@ function serviceHeaders(extra) {
  */
 export async function rpc(name, args, { ms = 8000 } = {}) {
   const config = dbConfig();
-  if (!config.ready) return { ok: false, status: 0, data: null, error: { code: 'not_configured', message: 'SUPABASE_SERVICE_ROLE_KEY 가 없다.' } };
+  if (!config.ready) return { ok: false, status: 0, data: null, error: { code: 'not_configured', message: '플랜 저장소가 아직 연결되지 않았어.' } };
   const t = timeout(ms);
   try {
     const response = await fetch(`${config.url}/rest/v1/rpc/${encodeURIComponent(name)}`, {
@@ -117,7 +117,7 @@ export async function rpc(name, args, { ms = 8000 } = {}) {
 /** 테이블에서 조건에 맞는 행 하나를 읽는다. */
 export async function selectOne(table, query, { ms = 8000 } = {}) {
   const config = dbConfig();
-  if (!config.ready) return { ok: false, status: 0, data: null, error: { code: 'not_configured', message: 'SUPABASE_SERVICE_ROLE_KEY 가 없다.' } };
+  if (!config.ready) return { ok: false, status: 0, data: null, error: { code: 'not_configured', message: '플랜 저장소가 아직 연결되지 않았어.' } };
   const t = timeout(ms);
   try {
     const response = await fetch(`${config.url}/rest/v1/${table}?${query}`, {

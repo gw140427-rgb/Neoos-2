@@ -26,6 +26,7 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
 .toplinks{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
 .toplinks a{text-decoration:none;font-size:.8rem;color:var(--muted);border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px}
 .toplinks a:hover{color:#fff;border-color:#3d4a70}
+.toplinks a.active{color:#fff;border-color:#3d4a70;background:#141b31;font-weight:700}
 .langbtn{font:inherit;font-size:.8rem;font-weight:700;color:var(--text);border:1px solid #43318a;background:#1a1038cc;padding:8px 12px;border-radius:999px;cursor:pointer}
 .langbtn:hover{border-color:#7c3aed}
 .hero{padding:6px 0 22px}
@@ -43,6 +44,7 @@ a.card:hover{border-color:#3d4a70;transform:translateY(-2px)}
 .card .tag.classic{color:#c4b5fd;border-color:#43318a}
 .card .tag.early{color:#7dd3fc;border-color:#155e75}
 .card h3{margin:0 0 6px;font-size:1.05rem}
+.card .repo{display:block;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.72rem;color:var(--muted);word-break:break-all;margin:0 0 6px}
 .card p{margin:0;color:var(--muted);font-size:.88rem}
 .card .go{display:inline-block;margin-top:12px;font-size:.8rem;color:var(--cyan);font-weight:700}
 .note{border:1px dashed #334155;border-radius:14px;padding:14px 16px;color:var(--muted);font-size:.88rem;margin-top:14px}
@@ -60,10 +62,15 @@ footer.foot a:hover{color:#fff}
       <span><b>NeoOS</b><small>ARCHIVE · <span data-i18n="brandsub">전시관</span></small></span>
     </a>
     <nav class="toplinks" aria-label="바로가기">
-      <a href="/" data-i18n="nav_home">홈</a>
-      <a href="/ai" data-i18n="nav_ai">AI 채팅</a>
+      <a href="/" data-i18n="nav_home">🏠 홈</a>
       <a href="/cloud">☁ Cloud</a>
-      <a href="/neoos">NeoOS</a>
+      <a href="/ai" data-i18n="nav_ai">🤖 AI</a>
+      <a href="/ask">⌨ ask-cli</a>
+      <a href="/editor">🎬 Studio</a>
+      <a href="/game">🍚 Game</a>
+      <a href="/neoos" data-i18n="nav_neoos">💿 NeoOS 설치</a>
+      <a href="/archive" class="active" data-i18n="nav_archive">◈ 전시관</a>
+      <a href="/pricing" data-i18n="nav_pricing">₩ 요금 정책</a>
       <button class="langbtn" id="langToggle" type="button">EN</button>
     </nav>
   </header>
@@ -109,48 +116,56 @@ footer.foot a:hover{color:#fff}
     <a class="card" href="https://github.com/gw140427-rgb/yangyang-ai-gateway">
       <span class="tag early">2026-10</span>
       <h3>yangyang-ai-gateway</h3>
+      <span class="repo">gw140427-rgb/yangyang-ai-gateway</span>
       <p data-i18n="w_gateway">AI 게이트웨이 실험.</p>
       <span class="go" data-i18n="go_repo2">저장소 →</span>
     </a>
     <a class="card" href="https://github.com/gw140427-rgb/Repository-YangVM-Description-A-simple-virtual-machine-project-built-on-Android-Visibility-Public">
       <span class="tag early">2026-09</span>
       <h3>YangVM</h3>
+      <span class="repo">gw140427-rgb/Repository-YangVM-Description-A-simple-virtual-machine-project-built-on-Android-Visibility-Public</span>
       <p data-i18n="w_yangvm">Android에서 도는 가상머신 프로젝트.</p>
       <span class="go" data-i18n="go_repo2">저장소 →</span>
     </a>
     <a class="card" href="https://github.com/gw140427-rgb/hermes-agent">
       <span class="tag early">2026-07</span>
       <h3>hermes-agent</h3>
+      <span class="repo">gw140427-rgb/hermes-agent</span>
       <p data-i18n="w_hermes">직접 만든 Hermes Agent AI 실험 (Colab 노트북 포함).</p>
       <span class="go" data-i18n="go_repo2">저장소 →</span>
     </a>
     <a class="card" href="https://github.com/gw140427-rgb/-OS">
       <span class="tag early">2026-04</span>
       <h3>-OS</h3>
+      <span class="repo">gw140427-rgb/-OS</span>
       <p data-i18n="w_os">이름과 달리 TikTok 영상 분석 API.</p>
       <span class="go" data-i18n="go_repo2">저장소 →</span>
     </a>
     <a class="card" href="https://github.com/gw140427-rgb/codexskills">
       <span class="tag early">2026-04</span>
       <h3>codexskills</h3>
+      <span class="repo">gw140427-rgb/codexskills</span>
       <p data-i18n="w_codex">Codex 스킬 관련 웹 실험.</p>
       <span class="go" data-i18n="go_repo2">저장소 →</span>
     </a>
     <a class="card" href="https://github.com/gw140427-rgb/I0fu0">
       <span class="tag early">2026-09</span>
       <h3 data-i18n="w_hist_h">역사 3D 탐험 (I0fu0 · fviuc)</h3>
+      <span class="repo">gw140427-rgb/I0fu0</span>
       <p data-i18n="w_hist">React+Vite 역사 3D 탐험 웹앱. 같은 프로젝트가 저장소 두 개로 나뉘어 있었습니다.</p>
       <span class="go" data-i18n="go_repo2">저장소 →</span>
     </a>
     <a class="card" href="https://github.com/gw140427-rgb/D">
       <span class="tag early">2026-08</span>
       <h3>D</h3>
+      <span class="repo">gw140427-rgb/D</span>
       <p data-i18n="w_d">Android 앱 프로젝트 (Gradle).</p>
       <span class="go" data-i18n="go_repo2">저장소 →</span>
     </a>
     <a class="card" href="https://github.com/gw140427-rgb/ask-cli1">
       <span class="tag early">2026-11</span>
       <h3>ask-cli1</h3>
+      <span class="repo">gw140427-rgb/ask-cli1</span>
       <p data-i18n="w_ask">현역 ask-cli의 초기판 자리.</p>
       <span class="go" data-i18n="go_repo2">저장소 →</span>
     </a>
@@ -175,8 +190,9 @@ footer.foot a:hover{color:#fff}
 var I18N = {
   en: {
     brandsub: "Archive",
-    nav_home: "Home",
-    nav_ai: "AI Chat",
+    nav_home: "🏠 Home",
+    nav_ai: "🤖 AI Chat",
+    nav_neoos: "💿 Install NeoOS", nav_archive: "◈ Archive", nav_pricing: "₩ Pricing",
     kicker: "PRESERVED · Archive",
     hero_h1: "A museum of<br><span>the first things I built</span>",
     hero_p: "The original NeoOS (Classic) from February to October 2026, and the early projects from around that time. None of this is a live service anymore — it is kept as-is to show where today's NeoOS started.",

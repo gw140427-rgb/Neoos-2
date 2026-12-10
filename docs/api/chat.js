@@ -8,7 +8,7 @@
  * 한도
  *   로그인 + SUPABASE_SERVICE_ROLE_KEY 가 있으면 DB(SQL 함수 consume_quota)가 실제로 강제한다.
  *   둘 중 하나라도 없으면 enforced:false 로 답하고, 화면이 로컬 미리보기 계산을 보여 준다.
- *   무료는 Ask 만 주간 한도, 코딩(code)은 유료 플랜 기능이다.
+ *   무료는 Ask 만 주간 한도, 코딩(code)은 리딤 코드로 여는 기능이다.
  *
  * 제공자·모델은 api/_lib/ai.js 가 정한다. 키가 하나도 없으면 503 ai_not_configured.
  */
@@ -24,8 +24,7 @@ const MAX_MESSAGES = 40;
 const MAX_CHARS = 32000;
 
 const NO_PROVIDER_MESSAGE =
-  'AI 키가 아직 설정되지 않았어. Vercel 환경변수에 OPENROUTER_API_KEY · GROQ_API_KEY · ' +
-  'GEMINI_API_KEY 중 하나(또는 AI_BACKEND_URL)를 넣으면 바로 답하기 시작해.';
+  'AI 연결이 아직 안 됐어요. 운영자가 연결하면 바로 답하기 시작해.';
 
 const anonLimiter = createRateLimiter({ limit: 30, windowMs: 10 * 60 * 1000 });
 
@@ -72,7 +71,7 @@ function previewQuota(mode, { source, note } = {}) {
 async function takeQuota(req, mode, { consume = true } = {}) {
   const db = dbConfig();
   if (!db.ready) {
-    return previewQuota(mode, { note: 'SUPABASE_SERVICE_ROLE_KEY 가 없어 서버 한도는 미리보기로만 계산돼.' });
+    return previewQuota(mode, { note: '서버 한도가 아직 연결되지 않아 미리보기로만 계산돼.' });
   }
   const user = await verifyUser(req);
   if (!user) return previewQuota(mode, { note: '로그인하면 서버가 실제 한도로 계산해.' });
@@ -83,7 +82,7 @@ async function takeQuota(req, mode, { consume = true } = {}) {
     // 마이그레이션이 아직 실행되지 않은 경우 등: 막지 않고 미리보기로 알린다.
     return previewQuota(mode, {
       source: 'preview',
-      note: '한도 테이블이 아직 DB에 없어 미리보기로 계산했어 (supabase/migrations 적용 필요).'
+      note: '한도 테이블이 아직 없어 미리보기로 계산했어.'
     });
   }
   const data = result.data;
@@ -138,7 +137,7 @@ function upstreamResponse(res, err) {
       status === 401 || status === 403
         ? ' (제공자 키 권한을 확인해줘)'
         : status === 404
-          ? ' (모델 이름이 제공자에 없어. OPENROUTER_MODEL · GROQ_MODEL · GEMINI_MODEL 로 바꿔줘)'
+          ? ' (모델 이름이 제공자에 없어요. 운영자가 모델 설정을 확인하면 돼요.)'
           : status === 429
             ? ' (제공자 쪽 무료 한도에 걸렸어. 조금 뒤에 다시 시도해줘)'
             : '';
@@ -180,7 +179,6 @@ export default async function handler(req, res) {
       configured: status.configured,
       provider: status.provider,
       model: status.model,
-      env: status.env,
       modes: MODES,
       limits: limits(),
       features: { free: featuresFor('free'), paid: featuresFor('paid') },
@@ -230,8 +228,7 @@ export default async function handler(req, res) {
   if (!provider) {
     return json(res, 503, {
       error: 'ai_not_configured',
-      message: NO_PROVIDER_MESSAGE,
-      env: status.known
+      message: NO_PROVIDER_MESSAGE
     });
   }
 
@@ -249,7 +246,7 @@ export default async function handler(req, res) {
     return json(res, 403, {
       error: 'plan_required',
       feature: mode,
-      message: '코딩 모드는 유료 플랜 기능이야. 초기화권이나 리딤 코드로 업그레이드하면 바로 열려.',
+      message: '코딩 모드는 리딤 코드로 열 수 있어. /ask 페이지에서 리딤 코드를 등록하면 바로 쓸 수 있어.',
       quota
     });
   }
@@ -260,7 +257,7 @@ export default async function handler(req, res) {
       window: quota.window,
       reset_at: quota.reset_at,
       message: (quota.window === 'weekly' ? '주간' : quota.window === 'daily' ? '일' : '5시간') +
-        ' 한도를 다 썼어. 초기화권을 쓰거나 업그레이드하면 이어서 쓸 수 있어.',
+        ' 한도를 다 썼어. 초기화권을 쓰거나 리딤 코드를 등록하면 이어서 쓸 수 있어.',
       quota
     });
   }

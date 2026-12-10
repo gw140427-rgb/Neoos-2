@@ -16,7 +16,7 @@
 <style>
 :root{color-scheme:dark;--bg:#07101d;--panel:#0d1a2b;--line:#243a55;--text:#edf5ff;--muted:#9db0c9;--cyan:#54d7ee;--green:#69e6b1;--gold:#ffd27a}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#123c5b 0,transparent 42%),radial-gradient(ellipse at 95% 15%,#25305a 0,transparent 38%),var(--bg);color:var(--text);font:16px/1.65 system-ui,-apple-system,"Noto Sans KR",sans-serif;padding:22px 16px 56px}
-main{max-width:920px;margin:auto}a{color:inherit}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:42px}.brand{text-decoration:none;font-weight:900;font-size:1.15rem}.nav{display:flex;gap:8px;flex-wrap:wrap}.nav a{padding:7px 12px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--muted);font-size:.82rem}
+main{max-width:920px;margin:auto}a{color:inherit}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:42px}.brand{text-decoration:none;font-weight:900;font-size:1.15rem}.nav{display:flex;gap:8px;flex-wrap:wrap}.nav a{padding:7px 12px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--muted);font-size:.82rem}.nav a.active{color:var(--text);border-color:#3a5478;background:#0d1f33;font-weight:700}
 .hero{text-align:center;margin:30px auto 28px}.eyebrow{display:inline-block;border:1px solid #1e6071;background:#0b2b38;color:#9deafa;border-radius:999px;padding:5px 12px;font-size:.74rem;font-weight:800;letter-spacing:.08em}.hero h1{font-size:clamp(2.1rem,7vw,3.5rem);line-height:1.12;letter-spacing:-.04em;margin:18px 0 12px}.hero h1 span{color:var(--cyan)}.hero p{max-width:650px;margin:auto;color:var(--muted)}
 .panel{background:linear-gradient(160deg,#10233a,#0b1727);border:1px solid var(--line);border-radius:20px;padding:22px;margin:16px 0}.panel h2{margin:0 0 8px;font-size:1.18rem}.lead{color:var(--muted);margin:0 0 16px;font-size:.9rem}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.item{background:#091525;border:1px solid #263c56;border-radius:15px;padding:16px}.item h3{margin:0 0 6px;font-size:1rem}.item p{margin:0;color:var(--muted);font-size:.86rem}.free{color:var(--green);font-weight:900;font-size:.78rem}.usage{color:var(--gold);font-weight:900;font-size:.78rem}
@@ -37,7 +37,7 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
 .bar{height:8px;border-radius:999px;background:#132235;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#54d7ee,#69e6b1);border-radius:999px;transition:width .25s}
 .bar i[data-full="1"]{background:linear-gradient(90deg,#fbbf24,#f87171)}
-.barrow b{font-weight:700;color:var(--text);text-align:right;font-variant-numeric:tabular-nums}
+.barrow b{font-weight:700;color:var(--text);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .hud-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #1b2c42;padding-top:12px}
 .hud-foot span{font-size:.8rem;color:var(--muted);margin-right:auto}
 .chip{font:inherit;font-size:.8rem;font-weight:800;color:var(--text);background:#0d1f33;border:1px solid var(--line);border-radius:999px;padding:8px 13px;cursor:pointer}
@@ -71,7 +71,7 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
 </style>
 </head>
 <body><main>
-<header class="top"><a class="brand" href="/">◈ NeoOS</a><nav class="nav"><a href="/">홈</a><a href="/cloud">Cloud</a><a href="/ai">AI</a><a href="/pricing">요금 정책</a><a href="/ask">ask-cli</a></nav></header>
+<header class="top"><a class="brand" href="/">◈ NeoOS</a><nav class="nav"><a href="/" data-app="home">🏠 홈</a><a href="/cloud" data-app="cloud">☁ Cloud</a><a href="/ai" data-app="ai">🤖 AI</a><a href="/ask" class="active" data-app="ask">⌨ ask-cli</a><a href="/editor" data-app="editor">🎬 Studio</a><a href="/game" data-app="game">🍚 Game</a><a href="/neoos" data-app="neoos">💿 NeoOS 설치</a><a href="/archive" data-app="archive">◈ 전시관</a><a href="/pricing" data-app="pricing">₩ 요금 정책</a></nav></header>
 <section class="hero"><span class="eyebrow">TERMINAL AI CLI · ZERO DEPENDENCY</span><h1>터미널에서 묻고,<br><span>바로 실행한다.</span></h1><p>ask-cli는 터미널에서 한국어로 질문하면 명령어를 제안하고 설명까지 붙여 주는 AI CLI 도구입니다. 파일 하나로 끝나고, 설치도 가볍습니다. 설치 없이 브라우저에서 먼저 써 보려면 아래 웹 베타 콘솔을 쓰면 됩니다.</p></section>
 
 <section class="panel" id="ask-console" data-ask-console>
@@ -79,7 +79,7 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
     <h2 style="margin:0">⌨ ask-cli 웹 베타 콘솔</h2>
     <span class="status" id="askStatus" data-state="wait">AI 연결 확인 중…</span>
   </div>
-  <p class="lead">브라우저에서 바로 물어보세요. <b>Ask</b>는 명령어와 옵션 설명을, <b>Code</b>(유료)는 코드 수정과 에러 해석까지 해 줍니다.</p>
+  <p class="lead">브라우저에서 바로 물어보세요. <b>Ask</b>는 명령어와 옵션 설명을, <b>Code</b>(리딤 코드로 열림)는 코드 수정과 에러 해석까지 해 줍니다.</p>
 
   <div class="authbar" data-neo-auth hidden>
     <span data-neo-auth-user hidden></span>
@@ -100,7 +100,7 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
     <div class="hud-foot">
       <span id="hudTickets">초기화권 0장</span>
       <button type="button" class="chip" id="useTicket" disabled>초기화권 쓰기</button>
-      <button type="button" class="chip primary" id="upgradeBtn">유료로 업그레이드</button>
+      <button type="button" class="chip primary" id="upgradeBtn">리딤 코드로 열기</button>
     </div>
     <form class="redeem" id="redeemForm">
       <input type="text" id="redeemCode" placeholder="리딤 코드 (예: NEOOS-BETA-2026)" autocomplete="off" maxlength="64">
@@ -111,7 +111,7 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
 
   <div class="modes">
     <button type="button" class="mode" data-ask-mode="ask" aria-pressed="true">Ask<em>무료</em></button>
-    <button type="button" class="mode" data-ask-mode="code" aria-pressed="false">Code<em>유료</em></button>
+    <button type="button" class="mode" data-ask-mode="code" aria-pressed="false">Code<em>리딤 코드</em></button>
   </div>
 
   <form id="askForm">
@@ -124,7 +124,7 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
     <pre id="askReply"></pre>
   </div>
 
-  <p class="notice">무료: 기본 기능(Ask)만 · 주간 40회. 유료: 업그레이드 즉시 열림 · 먼저 풀리는 신기능 · 초기화권 · 유료 기능 · 코딩 무제한(5시간 60 · 일 200 · 주 600회 안에서). 카드 결제는 <code>PAYMENT_CHECKOUT_URL</code>을 연결해야 켜지고, 지금은 리딤 코드로 실제 업그레이드할 수 있습니다.</p>
+  <p class="notice">무료: 기본 기능(Ask)만 · 주간 40회. Code 모드는 리딤 코드로 열 수 있어요. 코딩 한도는 5시간 60회 · 일 200회 · 주 600회 안에서 쓸 수 있어요. 카드 결제는 아직 없어요.</p>
 </section>
 
 <section class="panel" id="tiers">
@@ -132,11 +132,11 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
   <p class="lead">숫자는 서버(<code>api/chat.js</code> · Supabase SQL)가 실제로 강제합니다. 화면에 보이는 미리보기와 같은 값입니다.</p>
   <div class="grid">
     <article class="item"><span class="free">FREE</span><h3>무료</h3><p>기본 기능(Ask)만 쓸 수 있고 주간 한도가 있어요. 로그인하지 않아도 이 기기에서 미리보기로 써 볼 수 있습니다.</p></article>
-    <article class="item"><span class="usage">PAID</span><h3>유료</h3><p>업그레이드하면 즉시 열립니다. 먼저 풀리는 신기능, 초기화권, 유료 기능, 코딩 무제한 — 대신 5시간·일·주 한도 안에서 씁니다.</p></article>
+    <article class="item"><span class="usage">CODE</span><h3>리딤 코드로 열기</h3><p>리딤 코드를 등록하면 바로 열립니다. 먼저 풀리는 신기능, 초기화권, 코딩 한도(5시간 60회 · 일 200회 · 주 600회) 안에서 씁니다.</p></article>
   </div>
   <ul>
     <li>한도 창은 "처음 쓴 시각 + 길이"로 돌아가는 방식이라, 쓰기 시작한 때부터 5시간·24시간·7일이 지나면 저절로 채워집니다.</li>
-    <li>초기화권은 한도를 즉시 비웁니다. 유료 플랜에서 함께 들어옵니다.</li>
+    <li>초기화권은 한도를 즉시 비웁니다. 리딤 코드로 열면 함께 들어옵니다.</li>
     <li>AI 호출이 실패하면 차감한 횟수는 서버가 돌려줍니다.</li>
   </ul>
 </section>
@@ -155,7 +155,7 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
   ▶ 명령어: docker system prune -a --volumes
   🚀 바로 실행할까요? [y/N]: y</pre>
 </section>
-<section class="panel"><span class="status">최신 릴리스: v1.3.6</span><h2 style="margin-top:12px">받아 쓰기</h2><p class="lead">소스와 설치 방법은 GitHub 저장소에 있고, 새 버전은 릴리스 페이지에서 받을 수 있습니다.</p>
+<section class="panel"><span class="status">최신 릴리스: v1.3.8</span><h2 style="margin-top:12px">받아 쓰기</h2><p class="lead">소스와 설치 방법은 GitHub 저장소에 있고, 새 버전은 릴리스 페이지에서 받을 수 있습니다.</p>
 <a class="btn" href="https://github.com/gw140427-rgb/ask-cli" target="_blank" rel="noopener">GitHub 저장소</a>
 <a class="btn alt" href="https://github.com/gw140427-rgb/ask-cli/releases" target="_blank" rel="noopener">릴리스 페이지</a>
 </section>
@@ -166,8 +166,8 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
 /* ask-cli 웹 베타 콘솔
  * - 서버(/api/chat · /api/billing)가 진짜 플랜·한도를 들고 있다. 로그인해서 쓰면 서버가 계산한다.
  * - 로그인 전에는 이 기기에서만 세는 미리보기로 보여 준다 (서버 강제 아님, enforced:false).
- * - 결제는 PAYMENT_CHECKOUT_URL 이 서버에 있어야 열린다. 없으면 503 을 그대로 보여 주고,
- *   리딤 코드로 진짜 업그레이드하는 길을 안내한다.
+ * - 업그레이드는 리딤 코드로만 열린다. 카드 결제는 아직 없어서 업그레이드 버튼은
+ *   리딤 코드 칸으로 안내한다. (/api/billing 의 checkout 은 결제 연결 뒤에 다시 붙이면 된다.)
  */
 (function () {
   'use strict';
@@ -244,17 +244,17 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
     fill.style.width = pct + '%';
     fill.setAttribute('data-full', used >= limit ? '1' : '0');
     var left = Math.max(limit - used, 0);
-    var when = bucket.reset_at ? ' · ' + new Date(bucket.reset_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' 리셋' : '';
-    out.textContent = left + '/' + limit + ' 남음' + when;
-    out.title = label + ' 한도';
+    var when = bucket.reset_at ? new Date(bucket.reset_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' 리셋' : '';
+    out.textContent = left + '/' + limit + ' 남음';
+    out.title = when ? label + ' 한도 · ' + when : label + ' 한도';
   }
 
   function render() {
     els.plan.setAttribute('data-plan', state.plan);
-    els.plan.textContent = state.plan === 'paid' ? '유료 플랜' : '무료 플랜';
+    els.plan.textContent = state.plan === 'paid' ? 'Code 모드 열림' : '무료 플랜';
     els.note.textContent = state.enforced
       ? '서버가 실제 한도로 계산 중'
-      : '이 기기에서만 세는 미리보기예요 (로그인하면 서버 계산)';
+      : (token() ? '서버 한도가 아직 연결되지 않아 이 기기에서만 세고 있어요' : '이 기기에서만 세는 미리보기예요 (로그인하면 서버 계산)');
     var usage = state.usage || {};
     paintBar('row5h', 'bar5h', 'txt5h', usage.window_5h, '5시간');
     paintBar('rowDaily', 'barDaily', 'txtDaily', usage.daily, '일');
@@ -285,7 +285,7 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
       } else if (j && j.configured) {
         setStatus('백엔드 응답 없음', 'off');
       } else {
-        setStatus('AI 키가 아직 없어요 (Vercel 환경변수 필요)', 'off');
+        setStatus('AI 연결이 아직 안 됐어요', 'off');
       }
     }).catch(function () {
       setStatus('서버에 연결할 수 없어요', 'off');
@@ -310,7 +310,7 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
         state.limits = res.body.limits || null;
         state.tickets = Number(res.body.reset_tickets) || 0;
         state.planExpires = res.body.plan_expires_at ? new Date(res.body.plan_expires_at).toLocaleDateString('ko-KR') : null;
-        if (!res.body.configured) say('서버에 플랜 저장소(SUPABASE_SERVICE_ROLE_KEY)가 아직 없어서 미리보기로 보여 줘요.');
+        if (!res.body.configured) say('서버 한도가 아직 연결되지 않아 미리보기로 보여 줘요.');
         else say('');
         render();
         return;
@@ -406,7 +406,7 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
       if (res.status === 403 && body.error === 'plan_required') {
         applyQuota(body.quota);
         els.answer.hidden = true;
-        say(body.message || '유료 플랜 기능이에요.', 'error');
+        say(body.message || '리딤 코드로 여는 기능이에요.', 'error');
         return;
       }
       els.answer.hidden = true;
@@ -437,26 +437,11 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
       return;
     }
     if (state.plan === 'paid') {
-      say('이미 유료 플랜이에요' + (state.planExpires ? ' (만료 ' + state.planExpires + ')' : '') + '.');
+      say('이미 Code 모드가 열려 있어요' + (state.planExpires ? ' (만료 ' + state.planExpires + ')' : '') + '.');
       return;
     }
-    els.upgrade.disabled = true;
-    api('/api/billing', { method: 'POST', body: JSON.stringify({ action: 'checkout' }) }).then(function (res) {
-      els.upgrade.disabled = false;
-      var body = res.body || {};
-      if (res.status === 200 && body.url) {
-        location.href = body.url;
-        return;
-      }
-      if (res.status === 503) {
-        say((body.message || '결제가 아직 연결되지 않았어요.') + (body.missing && body.missing.length ? ' (필요한 환경변수: ' + body.missing.join(', ') + ')' : '') + ' 리딤 코드로는 바로 업그레이드할 수 있어요.', 'error');
-        return;
-      }
-      say(body.message || '결제 페이지를 열지 못했어요.', 'error');
-    }).catch(function () {
-      els.upgrade.disabled = false;
-      say('서버에 연결할 수 없어요.', 'error');
-    });
+    say('아래 리딤 코드 칸에 코드를 입력하면 Code 모드가 바로 열려요. 카드 결제는 아직 없어요.');
+    if (els.redeemCode) els.redeemCode.focus();
   });
 
   els.redeemForm.addEventListener('submit', function (event) {
@@ -474,11 +459,11 @@ pre{background:#050d18;border:1px solid #263c56;border-radius:12px;padding:14px;
       if (res.status === 200 && body.ok) {
         clearPreview();
         els.redeemCode.value = '';
-        say('유료 플랜이 열렸어요. 만료: ' + (body.plan_expires_at ? new Date(body.plan_expires_at).toLocaleDateString('ko-KR') : '기간 없음') + ' · 초기화권 ' + (body.reset_tickets || 0) + '장');
+        say('Code 모드가 열렸어요. 만료: ' + (body.plan_expires_at ? new Date(body.plan_expires_at).toLocaleDateString('ko-KR') : '기간 없음') + ' · 초기화권 ' + (body.reset_tickets || 0) + '장');
         return loadStatus();
       }
       if (res.status === 503) {
-        say((body.message || '플랜 저장소가 아직 없어요.') + ' Vercel 에 SUPABASE_SERVICE_ROLE_KEY 를 넣고 마이그레이션을 실행해야 해요.', 'error');
+        say(body.message || '플랜 저장소가 아직 연결되지 않았어요. 잠시 뒤에 다시 시도해 주세요.', 'error');
         return;
       }
       say(body.message || '코드를 등록하지 못했어요.', 'error');

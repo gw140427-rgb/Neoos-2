@@ -74,10 +74,9 @@ export default async function handler(req, res) {
     limits: limits(),
     backend,
     checked_at: new Date().toISOString(),
-    env: status.known,
     message: status.configured
       ? null
-      : 'AI 키가 아직 없어. Vercel 환경변수에 OPENROUTER_API_KEY · GROQ_API_KEY · GEMINI_API_KEY 중 하나를 넣어줘.'
+      : 'AI 연결이 아직 안 됐어. 운영자가 연결하면 바로 쓸 수 있어.'
   };
   return json(res, 200, payload);
 }

@@ -36,6 +36,7 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
 .toplinks{display:flex;gap:7px;flex-wrap:wrap}
 .toplinks a{text-decoration:none;font-size:.8rem;color:var(--muted);border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px;transition:.15s}
 .toplinks a:hover{color:#fff;border-color:#3d4a70}
+.toplinks a.active{color:#fff;border-color:#3d4a70;background:#141b31;font-weight:700}
 .authbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .authbar[hidden]{display:none}
 .authbtn{font:inherit;font-size:.8rem;font-weight:700;color:var(--text);border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px;cursor:pointer;transition:.15s}
@@ -57,7 +58,7 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
 .hero .chips span{font-size:.74rem;color:#c9d4f2;border:1px solid #2a3552;background:#0b1020b3;border-radius:999px;padding:5px 11px}
 
 .grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:8px}
-@media(min-width:860px){.grid{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:860px){.grid{grid-template-columns:repeat(2,1fr)}}
 .app{position:relative;display:flex;flex-direction:column;text-decoration:none;border:1px solid var(--line);border-radius:22px;padding:22px;background:linear-gradient(180deg,#0e1324e6,#0a0e1ae6);overflow:hidden;transition:transform .18s,border-color .18s,box-shadow .18s}
 .app::before{content:"";position:absolute;inset:-1px -1px auto -1px;height:3px;background:var(--accent,linear-gradient(90deg,#7c3aed,#22d3ee));opacity:.9}
 .app::after{content:"";position:absolute;right:-40px;top:-40px;width:170px;height:170px;border-radius:50%;background:var(--glow,#7c3aed22);filter:blur(30px);pointer-events:none}
@@ -96,14 +97,15 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
       <span><b>NeoOS</b><small>AI SANDBOX &amp; CREATIVE HUB</small></span>
     </a>
     <nav class="toplinks" aria-label="앱 바로가기">
+      <a href="/" class="active" data-app="home" data-i18n="nav_home">🏠 홈</a>
       <a href="/cloud" data-app="cloud">☁ Cloud</a>
       <a href="/ai" data-app="ai">🤖 AI</a>
-      <a href="/pricing" data-app="pricing" data-i18n="nav_pricing">₩ 요금 정책</a>
+      <a href="/ask" data-app="ask">⌨ ask-cli</a>
       <a href="/editor" data-app="editor">🎬 Studio</a>
       <a href="/game" data-app="game">🍚 Game</a>
-      <a href="/ask" data-app="ask">⌨ ask-cli</a>
       <a href="/neoos" data-app="neoos" data-i18n="nav_install">💿 NeoOS 설치</a>
       <a href="/archive" data-app="archive" data-i18n="nav_archive">◈ 전시관</a>
+      <a href="/pricing" data-app="pricing" data-i18n="nav_pricing">₩ 요금 정책</a>
     </nav>
     <div class="authbar" data-neo-auth hidden>
       <span class="authuser" data-neo-auth-user hidden></span>
@@ -127,17 +129,17 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
   </section>
 
   <main class="grid">
-    <a class="app ai" href="/ai" data-app="ai" aria-label="Neo-1 AI 채팅 열기">
+    <a class="app ai" href="/ai" data-app="ai" aria-label="Neo AI 채팅 열기">
       <div class="apphead">
         <span class="iconbox" aria-hidden="true">🤖</span>
         <span class="tag live">● BETA</span>
       </div>
-      <h2 data-i18n="ai_h">Neo-1 AI 채팅</h2>
+      <h2 data-i18n="ai_h">Neo AI 채팅</h2>
       <p class="sub" data-i18n="ai_sub">직접 학습시킨 내 AI 모델 · 실시간 대화</p>
       <ul>
-        <li data-i18n="ai_li1">EXAONE 4.0 1.2B를 직접 추가로 학습시킨 모델</li>
+        <li data-i18n="ai_li1">직접 추가로 학습시킨 내 모델들</li>
         <li data-i18n="ai_li2">모델 서버가 켜져 있으면 실시간으로 답해요</li>
-        <li data-i18n="ai_li3">Neo-2.0 · Neo-1 Plus · Neo-1 중에서 선택</li>
+        <li data-i18n="ai_li3">Neo-2.0 · Neo-2.0 Mini · Neo-1 Plus · Neo-1 중에서 선택</li>
       </ul>
       <span class="cta" data-i18n="ai_cta">대화 시작 <span class="arrow">→</span></span>
     </a>
@@ -154,7 +156,7 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
         <li data-i18n="cloud_li2">서버에 연결되지 않으면 이 기기에서 연습 모드로 돌아요</li>
         <li data-i18n="cloud_li3">웹 터미널 · 켜기/끄기/다시 시작/삭제</li>
         <li data-i18n="cloud_li4">ask-cli · Railway 무료 연습 공간 가이드 포함</li>
-        <li data-i18n="cloud_li5">최대 2대까지 · 사양은 1 vCPU · 512MB RAM으로 고정</li>
+        <li data-i18n="cloud_li5">30분마다 연장하면 계속 쓸 수 있어요</li>
       </ul>
       <span class="cta" data-i18n="cloud_cta">콘솔 열기 <span class="arrow">→</span></span>
     </a>
@@ -225,16 +227,16 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
 /* 한/영 전환 — 정적 문구만 바꾼다. 선택은 전시관과 같은 키(neoos-lang)에 저장. */
 (function () {
   var EN = {
-    nav_pricing: "₩ Pricing", nav_install: "💿 Install NeoOS", nav_archive: "◈ Archive",
+    nav_home: "🏠 Home", nav_pricing: "₩ Pricing", nav_install: "💿 Install NeoOS", nav_archive: "◈ Archive",
     auth_banned: "This account is suspended", auth_login: "Sign in with GitHub", auth_logout: "Sign out",
     hero_h1: 'An <span>AI cloud</span> in my pocket<br>and a creative studio',
     hero_p: "Build a small server, cut a video, survive prison. Four of Yangyang's personal projects that run right in your browser — no install needed.",
     chip1: "⚡ Spin up a server in one tap", chip2: "🎬 Real-time video editing", chip3: "🎮 Retro survival game", chip4: "📱 Mobile-optimized",
-    ai_h: "Neo-1 AI Chat", ai_sub: "My own trained AI model · live conversation",
-    ai_li1: "A model I fine-tuned myself on EXAONE 4.0 1.2B", ai_li2: "Answers in real time when the model server is on", ai_li3: "Choose from Neo-2.0 · Neo-1 Plus · Neo-1",
+    ai_h: "Neo AI Chat", ai_sub: "My own trained AI model · live conversation",
+    ai_li1: "Models I fine-tuned myself", ai_li2: "Answers in real time when the model server is on", ai_li3: "Choose from Neo-2.0 · Neo-2.0 Mini · Neo-1 Plus · Neo-1",
     ai_cta: 'Start chatting <span class="arrow">→</span>',
     cloud_sub: "A small virtual server in a few taps",
-    cloud_li1: "A free server running on the operator's phone (1 vCPU · 512MB RAM · up to 2)", cloud_li2: "If the server is unreachable, practice mode runs on this device", cloud_li3: "Web terminal · start / stop / restart / delete", cloud_li4: "Includes ask-cli · Railway free practice guides", cloud_li5: "Up to 2 servers · fixed at 1 vCPU · 512MB RAM",
+    cloud_li1: "A free server running on the operator's phone (1 vCPU · 512MB RAM · up to 2)", cloud_li2: "If the server is unreachable, practice mode runs on this device", cloud_li3: "Web terminal · start / stop / restart / delete", cloud_li4: "Includes ask-cli · Railway free practice guides", cloud_li5: "Extend every 30 minutes to keep it running",
     cloud_cta: 'Open console <span class="arrow">→</span>',
     ed_sub: "A browser-based real-time video editor",
     ed_li1: "Timeline scrubbing · play/pause preview", ed_li2: "Add, drag and trim subtitle overlays", ed_li3: "5 filters (B&W · Cyberpunk Blue · Vintage …)", ed_li4: "0.5x – 2x playback speed", ed_li5: "Record with MediaRecorder → save as WebM / MP4",
