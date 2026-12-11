@@ -244,6 +244,18 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
       </div>
     </div>
 
+    <h2>✉ 문의 목록</h2>
+    <div class="card">
+      <p>문의 폼(<b>/contact</b>)으로 들어온 문의예요. Supabase <b>inquiries</b> 테이블에 저장된 내용 그대로 보여 줍니다. 상태는 여기서 바로 바꿀 수 있어요.</p>
+      <div class="empty" id="inquiriesEmpty">불러오는 중…</div>
+      <div class="tablewrap">
+        <table id="inquiriesTable" hidden>
+          <thead><tr><th>접수</th><th>이름</th><th>이메일</th><th>종류</th><th>내용</th><th>상태</th><th>처리</th></tr></thead>
+          <tbody id="inquiriesBody"></tbody>
+        </table>
+      </div>
+    </div>
+
     <h2>👥 사용자 목록</h2>
     <div class="card">
       <div class="empty" id="usersEmpty">불러오는 중…</div>
@@ -352,6 +364,41 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
             '</div></td></tr>';
         }).join('');
       }, function () { empty.hidden = false; empty.textContent = '신고 목록을 불러오지 못했어요.'; });
+  }
+
+  /* ---------- 문의 목록 ---------- */
+  var INQUIRY_KINDS = { server: 'NeoVPS 서버 문의', bug: '버그 신고', other: '기타' };
+  var INQUIRY_STATUSES = { new: '신규', reviewed: '확인', replied: '답변 완료', dismissed: '반려' };
+
+  function loadInquiries() {
+    var empty = document.getElementById('inquiriesEmpty');
+    var table = document.getElementById('inquiriesTable');
+    var body = document.getElementById('inquiriesBody');
+    if (!client) return;
+    client.from('inquiries')
+      .select('id,name,email,kind,message,status,created_at')
+      .order('created_at', { ascending: false })
+      .limit(100)
+      .then(function (res) {
+        var rows = (res && res.data) || [];
+        if (!rows.length) { empty.textContent = '접수된 문의가 없어요.'; empty.hidden = false; table.hidden = true; return; }
+        empty.hidden = true;
+        table.hidden = false;
+        body.innerHTML = rows.map(function (r) {
+          return '<tr>' +
+            '<td>' + esc(day(r.created_at)) + '</td>' +
+            '<td>' + esc(r.name || '-') + '</td>' +
+            '<td>' + esc(r.email || '-') + '</td>' +
+            '<td>' + esc(INQUIRY_KINDS[r.kind] || r.kind) + '</td>' +
+            '<td>' + esc(r.message || '-') + '</td>' +
+            '<td>' + esc(INQUIRY_STATUSES[r.status] || r.status) + '</td>' +
+            '<td><div class="actions">' +
+              '<button type="button" class="btn" data-inquiry="' + esc(r.id) + '" data-status="reviewed">확인</button>' +
+              '<button type="button" class="btn good" data-inquiry="' + esc(r.id) + '" data-status="replied">답변 완료</button>' +
+              '<button type="button" class="btn" data-inquiry="' + esc(r.id) + '" data-status="dismissed">반려</button>' +
+            '</div></td></tr>';
+        }).join('');
+      }, function () { empty.hidden = false; empty.textContent = '문의 목록을 불러오지 못했어요.'; });
   }
 
   function loadUsers() {
@@ -731,6 +778,12 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
         .eq('id', reportId).then(function () { loadReports(); });
       return;
     }
+    var inquiryId = t.getAttribute('data-inquiry');
+    if (inquiryId) {
+      client.from('inquiries').update({ status: t.getAttribute('data-status') })
+        .eq('id', inquiryId).then(function () { loadInquiries(); });
+      return;
+    }
     var banId = t.getAttribute('data-ban');
     if (banId) {
       var sel = document.querySelector('[data-days="' + banId + '"]');
@@ -779,6 +832,7 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
         if (loadedUserId !== userId) {
           loadedUserId = userId;
           loadReports();
+          loadInquiries();
           loadUsers();
         }
         if (hostUserId !== userId) {

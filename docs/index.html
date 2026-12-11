@@ -296,10 +296,14 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
       pill.className = "statuspill bad";
     }
   }
-  fetch("/api/status", { headers: { "Accept": "application/json" } })
-    .then(function (r) { return r.json(); })
-    .then(paint)
-    .catch(function () { paint(null); });
+  function check() {
+    fetch("/api/status", { headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(paint)
+      .catch(function () { paint(null); });
+  }
+  check();
+  setInterval(check, 60000);
 })();
 </script>
 </body>
