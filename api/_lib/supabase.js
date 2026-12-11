@@ -114,6 +114,46 @@ export async function rpc(name, args, { ms = 8000 } = {}) {
   }
 }
 
+/** PostgREST INSERT. 반환: {ok, status, data, error}
+ * service_role 키로 넣으므로 RLS 정책을 우회한다. 익명 INSERT 정책이 없어도 된다. */
+export async function insertRow(table, row, { ms = 8000 } = {}) {
+  const config = dbConfig();
+  if (!config.ready) return { ok: false, status: 0, data: null, error: { code: 'not_configured', message: '플랜 저장소가 아직 연결되지 않았어.' } };
+  const t = timeout(ms);
+  try {
+    const response = await fetch(`${config.url}/rest/v1/${encodeURIComponent(table)}`, {
+      method: 'POST',
+      headers: serviceHeaders({ Prefer: 'return=representation' }),
+      body: JSON.stringify(row),
+      redirect: 'error',
+      signal: t.signal
+    });
+    const text = await response.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch (err) {
+      data = null;
+    }
+    if (!response.ok) {
+      const detail = (data && (data.message || data.hint)) || text.slice(0, 300);
+      return {
+        ok: false,
+        status: response.status,
+        data: null,
+        error: { code: (data && data.code) || 'insert_failed', message: String(detail || '').slice(0, 300) }
+      };
+    }
+    const rows = Array.isArray(data) ? data : data ? [data] : [];
+    return { ok: true, status: response.status, data: rows[0] || null, error: null };
+  } catch (err) {
+    const aborted = err && (err.name === 'AbortError' || err.code === 'ABORT_ERR');
+    return { ok: false, status: 0, data: null, error: { code: aborted ? 'timeout' : 'unreachable', message: String((err && err.message) || err).slice(0, 300) } };
+  } finally {
+    t.clear();
+  }
+}
+
 /** 테이블에서 조건에 맞는 행 하나를 읽는다. */
 export async function selectOne(table, query, { ms = 8000 } = {}) {
   const config = dbConfig();

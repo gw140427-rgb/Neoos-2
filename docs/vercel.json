@@ -47,6 +47,18 @@
     {
       "source": "/admin",
       "destination": "/admin/index.html"
+    },
+    {
+      "source": "/contact",
+      "destination": "/contact/index.html"
+    },
+    {
+      "source": "/faq",
+      "destination": "/faq/index.html"
+    },
+    {
+      "source": "/status",
+      "destination": "/status/index.html"
     }
   ],
   "redirects": [
@@ -114,6 +126,21 @@
       "source": "/admin.html",
       "destination": "/admin",
       "permanent": true
+    },
+    {
+      "source": "/contact.html",
+      "destination": "/contact",
+      "permanent": true
+    },
+    {
+      "source": "/faq.html",
+      "destination": "/faq",
+      "permanent": true
+    },
+    {
+      "source": "/status.html",
+      "destination": "/status",
+      "permanent": true
     }
   ],
   "headers": [
@@ -127,7 +154,7 @@
       ]
     },
     {
-      "source": "/:page(cloud|admin|editor|ai|ask|neoos|privacy|terms|pricing)",
+      "source": "/:page(cloud|admin|editor|ai|ask|neoos|privacy|terms|pricing|contact|faq|status)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -136,7 +163,7 @@
       ]
     },
     {
-      "source": "/:page(cloud|admin|editor|ai|ask|neoos|privacy|terms|pricing)/index.html",
+      "source": "/:page(cloud|admin|editor|ai|ask|neoos|privacy|terms|pricing|contact|faq|status)/index.html",
       "headers": [
         {
           "key": "Cache-Control",

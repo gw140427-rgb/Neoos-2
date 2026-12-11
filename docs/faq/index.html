@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07101d">
+<meta name="description" content="NeoOS 자주 묻는 질문 — NeoVPS 서버 만들기, 사용 시간, 요금, SSH, AI에 대한 답입니다.">
+<title>자주 묻는 질문 · NeoOS</title>
+<link rel="canonical" href="https://neoos-2.vercel.app/faq">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="NeoOS">
+<meta property="og:title" content="자주 묻는 질문 · NeoOS">
+<meta property="og:description" content="NeoOS 자주 묻는 질문 — NeoVPS 서버 만들기, 사용 시간, 요금, SSH, AI에 대한 답입니다.">
+<meta property="og:url" content="https://neoos-2.vercel.app/faq">
+<meta name="twitter:card" content="summary">
+<style>
+:root{color-scheme:dark;--bg:#07101d;--panel:#0d1a2b;--line:#243a55;--text:#edf5ff;--muted:#9db0c9;--cyan:#54d7ee;--green:#69e6b1;--gold:#ffd27a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#123c5b 0,transparent 42%),radial-gradient(ellipse at 95% 15%,#25305a 0,transparent 38%),var(--bg);color:var(--text);font:16px/1.65 system-ui,-apple-system,"Noto Sans KR",sans-serif;padding:22px 16px 56px}
+main{max-width:920px;margin:auto}a{color:inherit}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:42px}.brand{text-decoration:none;font-weight:900;font-size:1.15rem}.nav{display:flex;gap:8px;flex-wrap:wrap}.nav a{padding:7px 12px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--muted);font-size:.82rem}.nav a.active{color:var(--text);border-color:#3a5478;background:#0d1f33;font-weight:700}
+.hero{text-align:center;margin:30px auto 28px}.eyebrow{display:inline-block;border:1px solid #1e6071;background:#0b2b38;color:#9deafa;border-radius:999px;padding:5px 12px;font-size:.74rem;font-weight:800;letter-spacing:.08em}.hero h1{font-size:clamp(2.1rem,7vw,3.5rem);line-height:1.12;letter-spacing:-.04em;margin:18px 0 12px}.hero h1 span{color:var(--cyan)}.hero p{max-width:650px;margin:auto;color:var(--muted)}
+.panel{background:linear-gradient(160deg,#10233a,#0b1727);border:1px solid var(--line);border-radius:20px;padding:22px;margin:16px 0}.panel h2{margin:0 0 8px;font-size:1.18rem}.lead{color:var(--muted);margin:0 0 16px;font-size:.9rem}
+details{background:#091525;border:1px solid #263c56;border-radius:15px;padding:16px 18px;margin:10px 0}details summary{cursor:pointer;font-weight:800;font-size:1rem;list-style:none}details summary::-webkit-details-marker{display:none}details summary::after{content:" ＋";color:var(--cyan);float:right}details[open ] summary::after{content:" －"}details p{margin:10px 0 0;color:var(--muted);font-size:.92rem}details p b{color:var(--text)}
+.notice{border-left:3px solid var(--cyan);padding:10px 14px;background:#0b2633;border-radius:0 10px 10px 0;color:#cbeef5;font-size:.88rem}
+.foot{color:#7287a4;font-size:.78rem;text-align:center;margin-top:34px}
+</style>
+</head>
+<body><main>
+<header class="top"><a class="brand" href="/">◈ NeoOS</a><nav class="nav"><a href="/" data-app="home">🏠 홈</a><a href="/cloud" data-app="cloud">☁ Cloud</a><a href="/ai" data-app="ai">🤖 AI</a><a href="/ask" data-app="ask">⌨ ask-cli</a><a href="/editor" data-app="editor">🎬 Studio</a><a href="/game" data-app="game">🍚 Game</a><a href="/neoos" data-app="neoos">💿 NeoOS 설치</a><a href="/archive" data-app="archive">◈ 전시관</a><a href="/pricing" data-app="pricing">₩ 요금 정책</a><a href="/faq" class="active" data-app="faq">❓ 자주 묻는 질문</a><a href="/contact" data-app="contact">✉ 문의</a><a href="/status" data-app="status">● 서비스 상태</a></nav></header>
+<section class="hero"><span class="eyebrow">자주 묻는 질문</span><h1>궁금한 걸<br><span>먼저 찾아보세요.</span></h1><p>NeoVPS 서버와 NeoOS에 대해 가장 많이 묻는 내용입니다. 여기에 없는 내용은 <a href="/contact">문의 폼</a>으로 보내 주세요.</p></section>
+<section class="panel"><h2>NeoVPS 서버</h2><p class="lead">무료 가상 서버에 대한 질문입니다.</p>
+<details><summary>서버는 어떻게 만드나요?</summary><p><a href="/cloud">Cloud 페이지</a>에서 GitHub로 로그인한 뒤 서버 만들기를 누르면 됩니다. 운영체제와 사양을 고르고 만들면 바로 목록에 나타납니다.</p></details>
+<details><summary>서버는 얼마나 쓸 수 있나요?</summary><p>만든 서버는 <b>30분 뒤 자동으로 정리</b>됩니다. 계속 쓰고 싶으면 서버 카드의 <b>30분 연장</b> 버튼을 눌러 주세요. 30분씩 더 쓸 수 있습니다.</p></details>
+<details><summary>동시에 몇 대까지 만들 수 있나요?</summary><p>한 사람이 <b>2대까지</b> 만들 수 있습니다. 2대를 다 쓰고 있으면 하나를 지우거나 시간이 끝나기를 기다려 주세요.</p></details>
+<details><summary>서버 사양은 어떻게 되나요?</summary><p>무료 슬롯은 <b>1 vCPU · 512MB RAM</b>입니다. 최대 2 vCPU · 2GB까지 고를 수 있습니다.</p></details>
+<details><summary>이 서버는 진짜 가상머신(VM)인가요?</summary><p>아니요, <b>Docker 컨테이너로 돌아가는 작은 리눅스 서버</b>입니다. 웹 터미널로 컨테이너 안에서 명령을 실행하고, 필요한 프로그램은 서버 안에서 직접 설치하면 됩니다.</p></details>
+<details><summary>요금이 드나요?</summary><p><b>전부 무료</b>입니다. 결제 기능 자체가 없고, 카드 정보를 입력받는 곳도 없습니다. 자세한 내용은 <a href="/pricing">요금 정책</a>을 봐 주세요.</p></details>
+<details><summary>서버가 갑자기 꺼졌어요.</summary><p>서버는 운영자의 휴대폰에서 돌아갑니다. 폰이 꺼지거나 재부팅되면 서버가 잠시 멈추거나 사라질 수 있어요. 중요한 자료는 서버 안에만 두지 말고 따로 복사해 두세요.</p></details>
+<details><summary>SSH로 접속할 수 있나요?</summary><p>서버를 만들 때 <b>SSH 공개키를 등록</b>하면 게스트에 자동으로 들어갑니다. 비밀번호로는 접속할 수 없습니다. 접속 주소는 서버 카드의 연결 정보에서 확인하세요. 부팅 직후 1~2분은 SSH가 늦게 열릴 수 있습니다.</p></details>
+</section>
+<section class="panel"><h2>AI와 사이트</h2><p class="lead">AI 채팅과 사이트 이용에 대한 질문입니다.</p>
+<details><summary>AI가 답을 안 해요.</summary><p>AI 채팅은 모델 서버가 켜져 있을 때만 실시간으로 답합니다. <a href="/status">서비스 상태</a> 페이지에서 AI 백엔드가 켜져 있는지 먼저 확인해 보세요.</p></details>
+<details><summary>문의는 어디로 하나요?</summary><p><a href="/contact">문의 폼</a>으로 보내 주세요. NeoVPS 서버 문의, 버그 신고, 기타 문의를 받습니다. 서버가 아예 안 열리거나 AI가 답을 안 하면 <a href="/status">서비스 상태</a>를 먼저 확인해 보세요.</p></details>
+</section>
+<section class="panel"><div class="notice">이 페이지에 없는 질문이 있으면 <a href="/contact">문의 폼</a>으로 보내 주세요. 자주 묻는 내용은 이 페이지에 계속 추가합니다.</div></section>
+<p class="foot">© 2026 NeoOS · 개인 프로젝트 · 전부 무료</p>
+</main><script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body></html>

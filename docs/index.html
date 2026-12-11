@@ -56,6 +56,9 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
 .hero p{max-width:600px;margin:0 auto;color:#b3bedb;font-size:.98rem}
 .hero .chips{display:flex;justify-content:center;gap:7px;flex-wrap:wrap;margin-top:18px}
 .hero .chips span{font-size:.74rem;color:#c9d4f2;border:1px solid #2a3552;background:#0b1020b3;border-radius:999px;padding:5px 11px}
+.hero .statuspill{display:inline-block;margin-top:12px;font-size:.78rem;font-weight:800;text-decoration:none;border-radius:999px;padding:6px 12px;border:1px solid #2a3552;color:#c9d4f2;background:#0b1020b3}
+.hero .statuspill.ok{color:#69e6b1;border-color:#1e5c40;background:#0a2018}
+.hero .statuspill.bad{color:#ffd27a;border-color:#72551d;background:#241a08}
 
 .grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:8px}
 @media(min-width:860px){.grid{grid-template-columns:repeat(2,1fr)}}
@@ -106,6 +109,9 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
       <a href="/neoos" data-app="neoos" data-i18n="nav_install">💿 NeoOS 설치</a>
       <a href="/archive" data-app="archive" data-i18n="nav_archive">◈ 전시관</a>
       <a href="/pricing" data-app="pricing" data-i18n="nav_pricing">₩ 요금 정책</a>
+      <a href="/faq" data-app="faq" data-i18n="nav_faq">❓ 자주 묻는 질문</a>
+      <a href="/contact" data-app="contact" data-i18n="nav_contact">✉ 문의</a>
+      <a href="/status" data-app="status" data-i18n="nav_status">● 서비스 상태</a>
     </nav>
     <div class="authbar" data-neo-auth hidden>
       <span class="authuser" data-neo-auth-user hidden></span>
@@ -126,6 +132,7 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
       <span data-i18n="chip3">🎮 레트로 생존 게임</span>
       <span data-i18n="chip4">📱 모바일 최적화</span>
     </div>
+    <div><a class="statuspill" id="statusPill" href="/status">● 상태 확인 중…</a></div>
   </section>
 
   <main class="grid">
@@ -227,7 +234,7 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
 /* 한/영 전환 — 정적 문구만 바꾼다. 선택은 전시관과 같은 키(neoos-lang)에 저장. */
 (function () {
   var EN = {
-    nav_home: "🏠 Home", nav_pricing: "₩ Pricing", nav_install: "💿 Install NeoOS", nav_archive: "◈ Archive",
+    nav_home: "🏠 Home", nav_pricing: "₩ Pricing", nav_install: "💿 Install NeoOS", nav_archive: "◈ Archive", nav_faq: "❓ FAQ", nav_contact: "✉ Contact", nav_status: "● Status",
     auth_banned: "This account is suspended", auth_login: "Sign in with GitHub", auth_logout: "Sign out",
     hero_h1: 'An <span>AI cloud</span> in my pocket<br>and a creative studio',
     hero_p: "Build a small server, cut a video, survive prison. Four of Yangyang's personal projects that run right in your browser — no install needed.",
@@ -265,6 +272,34 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
   if (btn) btn.addEventListener("click", function () {
     setLang(document.documentElement.lang === "en" ? "ko" : "en");
   });
+})();
+</script>
+
+<script>
+/* 홈페이지 상태 배지 — /api/status 를 불러서 서비스 정상/일부 장애를 표시한다. */
+(function () {
+  var pill = document.getElementById("statusPill");
+  if (!pill) return;
+  var short = { site: "사이트", phone: "폰 백엔드", ai: "AI 백엔드" };
+  function paint(data) {
+    if (!data || !Array.isArray(data.targets)) {
+      pill.textContent = "● 상태를 확인할 수 없어요";
+      pill.className = "statuspill";
+      return;
+    }
+    var down = data.targets.filter(function (t) { return t.status !== "up"; });
+    if (down.length === 0) {
+      pill.textContent = "● 서비스 정상";
+      pill.className = "statuspill ok";
+    } else {
+      pill.textContent = "● 일부 장애 · " + down.map(function (t) { return short[t.id] || t.label; }).join(" · ");
+      pill.className = "statuspill bad";
+    }
+  }
+  fetch("/api/status", { headers: { "Accept": "application/json" } })
+    .then(function (r) { return r.json(); })
+    .then(paint)
+    .catch(function () { paint(null); });
 })();
 </script>
 </body>

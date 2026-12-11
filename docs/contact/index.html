@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07101d">
+<meta name="description" content="NeoOS 문의 — NeoVPS 서버 문의, 버그 신고, 기타 문의를 보내는 곳입니다.">
+<title>문의하기 · NeoOS</title>
+<link rel="canonical" href="https://neoos-2.vercel.app/contact">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="NeoOS">
+<meta property="og:title" content="문의하기 · NeoOS">
+<meta property="og:description" content="NeoOS 문의 — NeoVPS 서버 문의, 버그 신고, 기타 문의를 보내는 곳입니다.">
+<meta property="og:url" content="https://neoos-2.vercel.app/contact">
+<meta name="twitter:card" content="summary">
+<style>
+:root{color-scheme:dark;--bg:#07101d;--panel:#0d1a2b;--line:#243a55;--text:#edf5ff;--muted:#9db0c9;--cyan:#54d7ee;--green:#69e6b1;--gold:#ffd27a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#123c5b 0,transparent 42%),radial-gradient(ellipse at 95% 15%,#25305a 0,transparent 38%),var(--bg);color:var(--text);font:16px/1.65 system-ui,-apple-system,"Noto Sans KR",sans-serif;padding:22px 16px 56px}
+main{max-width:920px;margin:auto}a{color:inherit}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:42px}.brand{text-decoration:none;font-weight:900;font-size:1.15rem}.nav{display:flex;gap:8px;flex-wrap:wrap}.nav a{padding:7px 12px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--muted);font-size:.82rem}.nav a.active{color:var(--text);border-color:#3a5478;background:#0d1f33;font-weight:700}
+.hero{text-align:center;margin:30px auto 28px}.eyebrow{display:inline-block;border:1px solid #1e6071;background:#0b2b38;color:#9deafa;border-radius:999px;padding:5px 12px;font-size:.74rem;font-weight:800;letter-spacing:.08em}.hero h1{font-size:clamp(2.1rem,7vw,3.5rem);line-height:1.12;letter-spacing:-.04em;margin:18px 0 12px}.hero h1 span{color:var(--cyan)}.hero p{max-width:650px;margin:auto;color:var(--muted)}
+.panel{background:linear-gradient(160deg,#10233a,#0b1727);border:1px solid var(--line);border-radius:20px;padding:22px;margin:16px 0}.panel h2{margin:0 0 8px;font-size:1.18rem}.lead{color:var(--muted);margin:0 0 16px;font-size:.9rem}
+label{display:block;font-size:.9rem;font-weight:700;margin:14px 0 4px}.req{color:var(--gold)}
+input,select,textarea{width:100%;background:#091525;border:1px solid #263c56;border-radius:10px;color:var(--text);font:inherit;font-size:.92rem;padding:11px 12px}textarea{resize:vertical;min-height:140px}input:focus,select:focus,textarea:focus{outline:2px solid var(--cyan);outline-offset:1px;border-color:var(--cyan)}
+button[type=submit]{margin-top:18px;background:var(--cyan);color:#04222b;border:0;border-radius:999px;padding:12px 26px;font:inherit;font-weight:800;cursor:pointer}button[type=submit]:disabled{opacity:.5;cursor:wait}
+.formmsg{margin:12px 0 0;font-size:.88rem;min-height:1.4em}.formmsg.err{color:#ff9d9d}.formmsg.ok{color:var(--green)}
+.notice{border-left:3px solid var(--cyan);padding:10px 14px;background:#0b2633;border-radius:0 10px 10px 0;color:#cbeef5;font-size:.88rem}
+.done{text-align:center;padding:26px 10px}.done h2{font-size:1.5rem;margin:0 0 8px}.done p{color:var(--muted);margin:6px 0}
+.foot{color:#7287a4;font-size:.78rem;text-align:center;margin-top:34px}
+</style>
+</head>
+<body><main>
+<header class="top"><a class="brand" href="/">◈ NeoOS</a><nav class="nav"><a href="/" data-app="home">🏠 홈</a><a href="/cloud" data-app="cloud">☁ Cloud</a><a href="/ai" data-app="ai">🤖 AI</a><a href="/ask" data-app="ask">⌨ ask-cli</a><a href="/editor" data-app="editor">🎬 Studio</a><a href="/game" data-app="game">🍚 Game</a><a href="/neoos" data-app="neoos">💿 NeoOS 설치</a><a href="/archive" data-app="archive">◈ 전시관</a><a href="/pricing" data-app="pricing">₩ 요금 정책</a><a href="/faq" data-app="faq">❓ 자주 묻는 질문</a><a href="/contact" class="active" data-app="contact">✉ 문의</a><a href="/status" data-app="status">● 서비스 상태</a></nav></header>
+<section class="hero"><span class="eyebrow">문의하기</span><h1>궁금한 게 있나요?<br><span>여기에 남겨 주세요.</span></h1><p>NeoVPS 서버 문의, 버그 신고, 기타 문의는 이 폼으로 보내면 됩니다. 보내기 전에 <a href="/faq">자주 묻는 질문</a>을 먼저 확인해 보면 바로 답을 찾을 수도 있어요.</p></section>
+<section class="panel" id="formPanel"><h2>문의 보내기</h2><p class="lead">이름과 이메일, 문의 내용은 문의 확인용으로만 저장합니다. 다른 곳에 공유하지 않습니다.</p>
+<form id="contactForm" novalidate>
+<label for="f-name">이름 <span style="color:var(--muted);font-weight:400">(선택)</span></label>
+<input id="f-name" name="name" maxlength="100" autocomplete="name" placeholder="이름을 안 적어도 돼요">
+<label for="f-email">이메일 <span class="req">(필수)</span></label>
+<input id="f-email" name="email" type="email" required maxlength="200" autocomplete="email" placeholder="답을 받을 이메일 주소">
+<label for="f-kind">문의 종류 <span style="color:var(--muted);font-weight:400">(선택)</span></label>
+<select id="f-kind" name="kind">
+<option value="server">NeoVPS 서버 문의</option>
+<option value="bug">버그 신고</option>
+<option value="other" selected>기타</option>
+</select>
+<label for="f-message">내용 <span class="req">(필수)</span></label>
+<textarea id="f-message" name="message" required maxlength="5000" placeholder="어떤 상황인지, 무엇을 해 봤는지 적어 주시면 답이 빨라져요."></textarea>
+<button type="submit" id="submitBtn">문의 보내기</button>
+<p class="formmsg" id="formMsg" role="status"></p>
+</form></section>
+<section class="panel" id="donePanel" hidden><div class="done"><h2>접수됐습니다.</h2><p>문의가 잘 저장됐어요. 확인하는 대로 적어 주신 이메일로 답을 보낼게요.</p><p><a href="/">홈으로 돌아가기</a> · <a href="/faq">자주 묻는 질문 보기</a></p></div></section>
+<section class="panel"><div class="notice">서버가 아예 안 열리거나 AI가 답을 안 하면, 먼저 <a href="/status">서비스 상태</a> 페이지에서 지금 상태를 확인해 보세요. 장애가 표시돼 있으면 이미 알고 있는 문제일 수 있어요.</div></section>
+<p class="foot">© 2026 NeoOS · 개인 프로젝트 · 전부 무료</p>
+</main><script>
+(function () {
+  var form = document.getElementById('contactForm');
+  var msg = document.getElementById('formMsg');
+  var btn = document.getElementById('submitBtn');
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    msg.className = 'formmsg';
+    msg.textContent = '';
+    var email = document.getElementById('f-email').value.trim();
+    var message = document.getElementById('f-message').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      msg.className = 'formmsg err';
+      msg.textContent = '이메일 주소를 확인해 주세요.';
+      return;
+    }
+    if (!message) {
+      msg.className = 'formmsg err';
+      msg.textContent = '문의 내용을 적어 주세요.';
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = '보내는 중…';
+    fetch('/api/contact', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({
+        name: document.getElementById('f-name').value.trim(),
+        email: email,
+        kind: document.getElementById('f-kind').value,
+        message: message
+      })
+    }).then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); })
+    .then(function (out) {
+      if (out.status === 200 && out.data && out.data.ok) {
+        document.getElementById('formPanel').hidden = true;
+        document.getElementById('donePanel').hidden = false;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        msg.className = 'formmsg err';
+        msg.textContent = (out.data && out.data.message) || '지금은 보내지지 않았어요. 잠시 뒤 다시 보내 주세요.';
+        btn.disabled = false;
+        btn.textContent = '문의 보내기';
+      }
+    }).catch(function () {
+      msg.className = 'formmsg err';
+      msg.textContent = '연결이 안 됐어요. 잠시 뒤 다시 보내 주세요.';
+      btn.disabled = false;
+      btn.textContent = '문의 보내기';
+    });
+  });
+})();
+</script>
+<script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body></html>
