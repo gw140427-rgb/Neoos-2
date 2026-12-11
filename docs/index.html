@@ -86,6 +86,15 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
 .cta .arrow{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#04060d;font-size:.9rem;transition:transform .18s}
 .app:hover .cta .arrow{transform:translateX(4px)}
 
+.projects{margin-top:36px}
+.projects>h2{font-size:1.25rem;margin:0 0 4px;letter-spacing:-.01em}
+.projects>.sub{color:#93a2c4;font-size:.85rem;margin:0 0 16px}
+.proj{--accent:linear-gradient(90deg,#7c3aed,#22d3ee);display:flex;flex-direction:column;text-decoration:none;border:1px solid var(--line);border-radius:18px;padding:18px 20px;background:linear-gradient(180deg,#0d1224e6,#090d1ae6);transition:transform .18s,border-color .18s,box-shadow .18s}
+.proj:hover{transform:translateY(-3px);border-color:#3c4a72;box-shadow:0 16px 36px #0008}
+.proj h3{font-size:1rem;margin:0 0 6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.proj p{color:#93a2c4;font-size:.82rem;margin:0 0 14px;flex:1}
+.proj .cta{font-size:.82rem}
+
 .foot{margin-top:36px;padding-top:20px;border-top:1px solid #1b2338;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#6c7a99;font-size:.76rem}
 .foot a{color:#93b7e8;text-decoration:none}
 .foot a:hover{text-decoration:underline}
@@ -203,6 +212,38 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
     </a>
   </main>
 
+  <section class="projects" aria-label="다른 프로젝트">
+    <h2 data-i18n="proj_h">🗂 다른 프로젝트</h2>
+    <p class="sub" data-i18n="proj_sub">사이트에 없는 양양의 다른 저장소들이에요. GitHub에서 직접 볼 수 있어요.</p>
+    <div class="grid">
+      <a class="proj" href="https://github.com/gw140427-rgb/ask-cli" target="_blank" rel="noopener">
+        <h3>⌨ ask-cli <span class="tag">v1.3.8</span></h3>
+        <p data-i18n="proj_ask">터미널에서 한국어로 묻고 바로 실행하는, 의존성 없는 AI 도구.</p>
+        <span class="cta"><span data-i18n="proj_cta">GitHub에서 보기</span> <span class="arrow">→</span></span>
+      </a>
+      <a class="proj" href="https://github.com/gw140427-rgb/Vectras-VM-Android" target="_blank" rel="noopener">
+        <h3>📱 NeoVM <span class="tag">QEMU</span></h3>
+        <p data-i18n="proj_neovm">Vectras VM을 포크한 안드로이드 VM 앱. 스토어·홍보 링크를 빼고 리브랜딩했어요.</p>
+        <span class="cta"><span data-i18n="proj_cta">GitHub에서 보기</span> <span class="arrow">→</span></span>
+      </a>
+      <a class="proj" href="https://github.com/gw140427-rgb/neoos-classic" target="_blank" rel="noopener">
+        <h3>💿 NeoOS <span class="tag">v1.0.0-classic</span></h3>
+        <p data-i18n="proj_neoos">커널부터 직접 짜는 OS 프로젝트. 원본 저장소는 v1.0.0-classic 보존판으로 보관 중.</p>
+        <span class="cta"><span data-i18n="proj_cta">GitHub에서 보기</span> <span class="arrow">→</span></span>
+      </a>
+      <a class="proj" href="/ai" data-app="ai">
+        <h3>🤖 Neo 모델 <span class="tag live">● 직접 학습</span></h3>
+        <p data-i18n="proj_models">직접 학습시킨 AI 모델 — Neo-1 · Neo-2.0 · Neo-2.0 Mini · Neo-2.1 Madeleine. /ai에서 써볼 수 있어요.</p>
+        <span class="cta"><span data-i18n="proj_models_cta">AI 채팅에서 써보기</span> <span class="arrow">→</span></span>
+      </a>
+      <a class="proj" href="https://github.com/gw140427-rgb/NeoEmu" target="_blank" rel="noopener">
+        <h3>📲 NeoEmu <span class="tag new">진행 중</span></h3>
+        <p data-i18n="proj_neoemu">AEmulator Plus를 포크해 삼성 펌웨어 부팅을 고치는 프로젝트. S9·A55가 첫 타깃.</p>
+        <span class="cta"><span data-i18n="proj_cta">GitHub에서 보기</span> <span class="arrow">→</span></span>
+      </a>
+    </div>
+  </section>
+
   <footer class="foot">
     <span>© 2026 NeoOS · made by <a href="https://github.com/gw140427-rgb" target="_blank" rel="noopener">@gw140427-rgb</a></span>
     <span>4 apps · no install · <a href="https://github.com/gw140427-rgb/Neoos-2" target="_blank" rel="noopener">GitHub</a></span>
@@ -251,6 +292,13 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
     game_h: "Bean Rice: Prison Survival", game_sub: "A 15-day choice-driven prison survival mini game",
     game_li1: "Web Audio retro sounds (clicks · coins · alarms)", game_li2: "New events: a hidden phone · canteen deals", game_li3: "Hidden ending 💻 genius hacker walks free early", game_li4: "Fixed double-tap / duplicate-click bugs", game_li5: "Auto-saves to your device + save export",
     game_cta: 'Play <span class="arrow">→</span>',
+    proj_h: "🗂 More projects", proj_sub: "My other repositories that aren't on this site. View them on GitHub.",
+    proj_ask: "A zero-dependency AI copilot for the terminal — ask in Korean, run it right away.",
+    proj_neovm: "A personal fork of Vectras VM — an Android VM app based on QEMU. Store and promo links removed, rebranded.",
+    proj_neoos: "The OS project built from the kernel up. The original repo is preserved as the v1.0.0-classic release.",
+    proj_models: "AI models I fine-tuned myself — Neo-1 · Neo-2.0 · Neo-2.0 Mini · Neo-2.1 Madeleine. Try them at /ai.",
+    proj_neoemu: "A fork of AEmulator Plus to fix Samsung firmware booting. First targets: Galaxy S9 and A55.",
+    proj_cta: "View on GitHub", proj_models_cta: "Try it in AI Chat",
     foot_privacy: "Privacy Policy", foot_terms: "Terms of Service"
   };
   var els = document.querySelectorAll("[data-i18n]");
