@@ -65,6 +65,16 @@ header.top{display:flex;justify-content:space-between;align-items:center;gap:14p
 .quota-bar{height:6px;background:#1a2740;border-radius:99px;overflow:hidden;margin-top:8px}
 .quota-bar span{display:block;height:100%;background:linear-gradient(90deg,#1da3dc,#4eebb5);width:0;transition:width .3s}
 
+/* 노드 상태 카드: /api/instances 응답의 node·capacity 값을 그대로 보여 준다. */
+.node-row{display:flex;align-items:flex-start;gap:11px;border:1px solid #22395a;background:#08111e;border-radius:14px;padding:13px 14px}
+.node-row+.node-row{margin-top:9px}
+.node-dot{width:10px;height:10px;border-radius:50%;background:var(--muted);box-shadow:0 0 9px currentColor;margin-top:6px;flex:0 0 auto}
+.node-row.online .node-dot{background:var(--green)}
+.node-row.offline .node-dot{background:var(--amber)}
+.node-main{min-width:0;flex:1}
+.node-name{font-weight:800;color:#fff;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.node-sub{font-size:.76rem;color:var(--muted);margin-top:4px;line-height:1.6;word-break:break-word}
+
 .banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-radius:13px;padding:11px 14px;margin:12px 0;font-size:.84rem;border:1px solid #26405f;background:#0d1c2e;color:#d8e6f8}
 .banner[hidden]{display:none}
 .banner.warn{border-color:#7a5a1c;background:#241c0b;color:#ffe0a3}
@@ -80,6 +90,7 @@ header.top{display:flex;justify-content:space-between;align-items:center;gap:14p
 .inst-sub{font-size:.76rem;color:var(--muted);margin-top:3px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;word-break:break-all}
 .state{display:inline-flex;align-items:center;gap:6px;font-size:.74rem;padding:3px 9px;border-radius:999px;background:#0d2d22;color:var(--green);border:1px solid #1b634c}
 .state.stopped{background:#332610;color:var(--amber);border-color:#6e501b}
+.state.down{background:#33141a;color:#ffb3bd;border-color:#7a2530}
 .state.pending{background:#162b42;color:var(--blue);border-color:#1c5a91;animation:pulse 1s infinite alternate}
 @keyframes pulse{from{opacity:.55}to{opacity:1}}
 .expiry{display:inline-block;font-size:.72rem;padding:3px 9px;border-radius:999px;margin-top:6px;border:1px solid #26405f;color:#b9d4f2;background:#0b1a2b}
@@ -196,7 +207,8 @@ input:disabled,select:disabled{opacity:.55}
     </div>
     <div class="head-pills">
       <span class="pill" id="servicePill"><span class="pill-dot"></span> 연결 확인 중</span>
-      <span class="pill" id="slotPill" style="color:#bcdcff;border-color:#1c5a91;background:#0d1e31">무료 서버 0 / 4개 사용 중</span>
+      <span class="pill off" id="nodePill" title="연결된 노드(백엔드) 상태">🛰️ 노드 확인 중</span>
+      <span class="pill" id="slotPill" style="color:#bcdcff;border-color:#1c5a91;background:#0d1e31">무료 서버 0 / 8개 사용 중</span>
       <div class="authbar" data-neo-auth hidden>
         <span class="authuser" data-neo-auth-user hidden></span>
         <span class="authban" data-neo-auth-banned hidden>이용이 정지된 계정이에요</span>
@@ -234,8 +246,8 @@ input:disabled,select:disabled{opacity:.55}
   <section class="stats" aria-label="클라우드 요약">
     <div class="stat">
       <div class="stat-label">내 가상 서버</div>
-      <div class="stat-val blue" id="total-count">– / 4대</div>
-      <div class="stat-sub">무료로 4대까지</div>
+      <div class="stat-val blue" id="total-count">– / 8대</div>
+      <div class="stat-sub">무료로 8대까지</div>
       <div class="quota-bar"><span id="quotaBar"></span></div>
     </div>
     <div class="stat">
@@ -253,6 +265,16 @@ input:disabled,select:disabled{opacity:.55}
       <div class="stat-val blue" id="credits-value" style="font-size:1.05rem">확인 중</div>
       <div class="stat-sub" id="credits-sub">잠시만 기다려 주세요</div>
     </div>
+  </section>
+
+  <!-- 노드 상태: 서버 목록(/api/instances)에서 실제로 받아온 값만 보여 준다 -->
+  <section class="card" id="nodeCard" aria-labelledby="nodeTitle">
+    <div class="card-head">
+      <h2 id="nodeTitle">🛰️ 연결된 노드</h2>
+      <span class="pill off" id="nodeCountPill">확인 중</span>
+    </div>
+    <div id="node-list"></div>
+    <p class="hint" style="margin-top:10px">노드 이름과 가동 중인 서버 수는 방금 받아온 서버 목록에서 읽은 값이에요. 연결이 끊기면 마지막으로 확인한 값을 그대로 두고 <b>오프라인</b>으로 표시해요.</p>
   </section>
 
   <!-- 인스턴스 -->
@@ -393,7 +415,7 @@ input:disabled,select:disabled{opacity:.55}
     <div class="card-head"><h2 id="guardTitle">🛡️ 안심하고 써도 되는 이유</h2><span class="pill" style="color:#bcdcff;border-color:#1c5a91;background:#0d1e31">자동 적용</span></div>
     <ul class="glist">
       <li><b>개인 프로젝트예요</b><small>이 사이트를 만든 사람의 휴대폰에서 돌아가는 작은 서버예요 · 폰이 꺼지면 서버도 잠시 멈출 수 있어요</small></li>
-      <li><b>무료 서버 4대까지</b><small>한 사람이 4대까지 쓸 수 있어요 · 넘으면 잠시 기다려 주세요</small></li>
+      <li><b>무료 서버 8대까지</b><small>한 사람이 8대까지 쓸 수 있어요 · 넘으면 잠시 기다려 주세요</small></li>
       <li><b>사양은 자동으로 안전하게</b><small>1 vCPU · 512MB 무료 서버부터 · 최대 2 vCPU · 2GB까지</small></li>
       <li><b>30분 뒤 자동 정리</b><small>만료되면 자동으로 사라져요 · 연장 버튼으로 30분씩 더 쓸 수 있어요</small></li>
       <li><b>끄기·켜기 자유롭게</b><small>잠시 꺼 두거나 다시 시작할 수 있어요</small></li>
@@ -517,7 +539,7 @@ input:disabled,select:disabled{opacity:.55}
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
-const MAX_INSTANCES=4;
+const MAX_INSTANCES=8;
 const PROTECTED_ID=(typeof window!=='undefined'&&window.NEOOS_PROTECTED_ID)||'';
 const ASK_CLI_CMD='curl -fsSL https://raw.githubusercontent.com/gw140427-rgb/ask-cli/main/install.sh | bash';
 const KEYS={
@@ -543,6 +565,8 @@ let selectedOs='alpine';
 let selectedType=DEFAULT_TYPE;
 let adminUnlocked=false;
 let slotCapacity={used:0,max:MAX_INSTANCES};
+/* 노드 상태: /api/instances 응답으로만 채운다. 화면용 가짜 수치는 두지 않는다. */
+let nodeState={status:'unknown',name:'',region:'',used:0,max:MAX_INSTANCES,containers:0,image:'',latencyMs:0,at:0,error:''};
 let termTarget=null;
 const engine={mode:'local',checked:false,lost:false};
 let authState='unknown'; // 'in' | 'out' | 'unknown'(세션 확인 전) — auth.js가 알려준다
@@ -747,6 +771,11 @@ function clearAccountCache(){
   try{sessionStorage.removeItem(KEYS.token);}catch(e){}
   const tokenInput=$('api-token');
   if(tokenInput)tokenInput.value='';
+  nodeState.status='login';
+  nodeState.name='';
+  nodeState.used=0;
+  nodeState.at=0;
+  nodeState.error='';
   syncFailNotified=false;
   renderInstances();
 }
@@ -939,7 +968,79 @@ function renderInstances(){
       box.append(row);
     });
   }
+  renderNode();
   renderDeployState();
+}
+
+/* ---------------- node status ----------------
+   노드는 서버 목록 응답의 node·region·capacity·guest_image 를 그대로 쓴다.
+   응답을 못 받으면 상태만 오프라인/미설정으로 바꾸고 마지막 값을 남긴다. */
+const NODE_IMAGE_TEXT={ready:'게스트 이미지 준비됨',building:'게스트 이미지 만드는 중',missing:'게스트 이미지 없음',failed:'게스트 이미지 준비 실패',unknown:'게스트 이미지 확인 전'};
+function clockText(ms){
+  if(!ms)return '—';
+  const date=new Date(ms);
+  const pad=function(n){return String(n).padStart(2,'0');};
+  return pad(date.getHours())+':'+pad(date.getMinutes())+':'+pad(date.getSeconds());
+}
+function nodeNameText(){
+  return nodeState.name||nodeState.region||'';
+}
+function renderNode(){
+  const box=$('node-list');
+  if(!box)return;
+  const pill=$('nodePill');
+  const countPill=$('nodeCountPill');
+  const status=nodeState.status;
+  const max=Math.max(1,Number(nodeState.max)||Number(slotCapacity.max)||MAX_INSTANCES);
+  const used=Math.max(0,Number(nodeState.used)||0);
+  const name=nodeNameText();
+  let pillText='🛰️ 노드 확인 중';
+  let countText='확인 중';
+  let title='노드를 확인하고 있어요';
+  let label='확인 중';
+  let labelClass=' stopped';
+  let sub='서버 목록 응답을 기다리는 중이에요.';
+  if(status==='online'){
+    pillText='🛰️ 노드'+(name?' '+name+' · ':' ')+used+'/'+max;
+    countText='노드 1대 온라인';
+    title=name||'연결된 노드';
+    label='온라인';
+    labelClass='';
+    sub='가동 중인 무료 서버 '+used+' / 최대 '+max+'대 · '+(NODE_IMAGE_TEXT[nodeState.image]||NODE_IMAGE_TEXT.unknown)
+      +(nodeState.latencyMs?' · 응답 '+nodeState.latencyMs+'ms':'')
+      +' · '+clockText(nodeState.at)+' 확인';
+  }else if(status==='offline'){
+    pillText='🛰️ 노드'+(name?' '+name+' · ':' ')+'오프라인';
+    countText='노드 1대 오프라인';
+    title=name||'연결된 노드';
+    label='오프라인';
+    labelClass=' down';
+    sub=(nodeState.at?'마지막 확인 '+clockText(nodeState.at):'방금 확인')
+      +(nodeState.error?' · '+nodeState.error:'')
+      +(nodeState.at?' 화면의 서버 목록은 마지막으로 확인한 값이에요.':' 서버에 다시 연결되면 여기에 노드 정보가 나타나요.');
+  }else if(status==='unset'){
+    pillText='🛰️ 노드 미설정';
+    countText='노드 0대';
+    title='연결된 노드가 없어요';
+    label='미설정';
+    sub='사이트에 서버 주소가 아직 연결되지 않았어요. 개발자 설정에서 노드를 연결하면 이름과 가동 수가 여기에 나타나요.';
+  }else if(status==='login'){
+    pillText='🛰️ 노드 로그인 후 확인';
+    countText='로그인 필요';
+    title='로그인하면 노드가 보여요';
+    label='로그인 필요';
+    sub='깃허브·이메일로 로그인하면 연결된 노드 이름과 가동 중인 서버 수가 여기에 나타나요.';
+  }
+  if(pill){pill.textContent=pillText;pill.className='pill'+(status==='online'?'':' off');}
+  if(countPill){countPill.textContent=countText;countPill.className='pill'+(status==='online'?'':' off');}
+  box.replaceChildren();
+  const row=document.createElement('div');
+  row.className='node-row '+status;
+  row.innerHTML='<span class="node-dot" aria-hidden="true"></span>'
+    +'<div class="node-main"><div class="node-name">'+esc(title)
+    +'<span class="state'+labelClass+'">'+esc(label)+'</span></div>'
+    +'<div class="node-sub">'+esc(sub)+'</div></div>';
+  box.append(row);
 }
 function isGuestInstance(i){
   return !!(i&&(i.managed==='guest'||i.local));
@@ -1105,22 +1206,29 @@ async function syncInstances(silent){
   if(authState!=='in'&&!endpointBase()){
     // 로그인 확인 전·미로그인: 게이트웨이가 어차피 401이라 부르지 않는다.
     // (내 서버를 직접 설정한 경우에는 사이트 로그인 없이도 확인한다.)
+    if(authState==='out')nodeState.status='login';
     syncInFlight=false;
+    renderNode();
     renderAuthGate();
     return;
   }
   if(window.NeoAuth&&NeoAuth.isBanned&&NeoAuth.isBanned()){
     // 정지된 계정은 API를 부르지 않고 안내만 보여 준다.
+    nodeState.status='login';
     syncInFlight=false;
+    renderNode();
     renderAuthGate();
     return;
   }
   if(!silent)$('refreshBtn').textContent='🔄 동기화 중...';
+  const startedAt=Date.now();
   const result=await apiFetch('/api/instances',{headers:{Accept:'application/json'}});
   if(result.status===401&&!endpointBase()){
     // 기본 게이트웨이는 세션 토큰을 검사하므로 401 = 세션 만료로 본다.
     // 내 서버(커스텀 주소)의 401은 토큰 문제일 뿐이라 로그아웃시키지 않는다.
     authState='out';
+    nodeState.status='login';
+    renderNode();
     renderAuthGate();
     $('refreshBtn').textContent='🔄 새로고침';
     syncInFlight=false;
@@ -1141,6 +1249,18 @@ async function syncInstances(silent){
     }
     if(result.data.guest_image!=='failed')guestImageFailedNotified=false;
     if(result.data.capacity&&typeof result.data.capacity.max==='number')slotCapacity.max=result.data.capacity.max;
+    nodeState.status='online';
+    nodeState.name=(typeof result.data.node==='string'&&result.data.node)||'';
+    nodeState.region=(typeof result.data.region==='string'&&result.data.region)||'';
+    nodeState.used=(result.data.capacity&&typeof result.data.capacity.used==='number')
+      ? result.data.capacity.used
+      : instances.filter(isGuestInstance).length;
+    nodeState.max=slotCapacity.max;
+    nodeState.containers=typeof result.data.containers==='number'?result.data.containers:0;
+    nodeState.image=typeof result.data.guest_image==='string'?result.data.guest_image:'';
+    nodeState.latencyMs=Date.now()-startedAt;
+    nodeState.at=Date.now();
+    nodeState.error='';
     saveInstances(instances);
     setEngineMode('api');
     everApiConnected=true;
@@ -1153,6 +1273,10 @@ async function syncInstances(silent){
     // 모드로 갈아치우지 않는다. 실제 서버가 눈앞에서 사라지고 연습
     // 서버가 뜨던 "몇 분 뒤 연습 모드"의 정체가 이 갈아치움이었다.
     engine.lost=true;
+    nodeState.status='offline';
+    nodeState.error=describeError(result);
+    nodeState.latencyMs=0;
+    renderNode();
     renderEngine();
     if(!connLostNotified){
       connLostNotified=true;
@@ -1160,6 +1284,13 @@ async function syncInstances(silent){
     }
   }else{
     instances=loadInstances();
+    // 주소는 연결돼 있는데 응답이 없는 경우(backend_*)는 '미설정'이 아니라
+    // '오프라인'이다. 주소가 아예 없을 때만 미설정으로 보여 준다.
+    const code=(result.data&&result.data.error)||'';
+    const unreachable=(result.status===0||code==='backend_unreachable'||code==='backend_timeout'||code==='backend_gateway_error');
+    nodeState.status=unreachable?'offline':'unset';
+    nodeState.error=unreachable?describeError(result):'';
+    nodeState.latencyMs=0;
     setEngineMode('local');
     if(!syncFailNotified){
       syncFailNotified=true;

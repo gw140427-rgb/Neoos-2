@@ -119,7 +119,7 @@ class CloudConsoleTests(unittest.TestCase):
         self.assertIn("setEngineMode('local')", self.html)
 
     def test_credit_guardrails_and_expiry(self):
-        self.assertIn("MAX_INSTANCES=4", self.html)
+        self.assertIn("MAX_INSTANCES=8", self.html)
         self.assertIn("30분 뒤 자동 정리", self.html)
         self.assertIn("만료", self.html)
         self.assertIn("podroid-guest", self.html)

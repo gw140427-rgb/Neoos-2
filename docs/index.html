@@ -59,6 +59,14 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
 .hero .statuspill{display:inline-block;margin-top:12px;font-size:.78rem;font-weight:800;text-decoration:none;border-radius:999px;padding:6px 12px;border:1px solid #2a3552;color:#c9d4f2;background:#0b1020b3}
 .hero .statuspill.ok{color:#69e6b1;border-color:#1e5c40;background:#0a2018}
 .hero .statuspill.bad{color:#ffd27a;border-color:#72551d;background:#241a08}
+/* Cloud 카드의 노드 상태 줄 — /api/status 의 phone(NeoVPS) 확인 결과를 그대로 쓴다. */
+.nodeline{display:flex;align-items:center;gap:7px;font-size:.74rem;font-weight:700;color:#8ea5c4;margin:0 0 12px}
+.nodeline[hidden]{display:none}
+.nodedot{width:8px;height:8px;border-radius:50%;background:#8ea5c4;box-shadow:0 0 8px currentColor;flex:0 0 auto}
+.nodeline.ok{color:#69e6b1}
+.nodeline.ok .nodedot{background:#4eebb5}
+.nodeline.bad{color:#ffd27a}
+.nodeline.bad .nodedot{background:#ffcf70}
 
 .grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:8px}
 @media(min-width:860px){.grid{grid-template-columns:repeat(2,1fr)}}
@@ -168,12 +176,13 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
       <h2>NeoOS Cloud</h2>
       <p class="sub" data-i18n="cloud_sub">버튼 몇 번으로 만드는 작은 가상 서버</p>
       <ul>
-        <li data-i18n="cloud_li1">운영자의 폰에서 돌아가는 무료 서버 (1 vCPU · 512MB RAM · 최대 4대)</li>
+        <li data-i18n="cloud_li1">운영자의 폰에서 돌아가는 무료 서버 (1 vCPU · 512MB RAM · 최대 8대)</li>
         <li data-i18n="cloud_li2">서버에 연결되지 않으면 이 기기에서 연습 모드로 돌아요</li>
         <li data-i18n="cloud_li3">웹 터미널 · 켜기/끄기/다시 시작/삭제</li>
         <li data-i18n="cloud_li4">ask-cli · Railway 무료 연습 공간 가이드 포함</li>
         <li data-i18n="cloud_li5">30분마다 연장하면 계속 쓸 수 있어요</li>
       </ul>
+      <p class="nodeline" id="nodeLine" hidden><span class="nodedot" aria-hidden="true"></span><span id="nodeLineText">노드 확인 중…</span></p>
       <span class="cta" data-i18n="cloud_cta">콘솔 열기 <span class="arrow">→</span></span>
     </a>
 
@@ -284,7 +293,7 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
     ai_li1: "Models I fine-tuned myself", ai_li2: "Answers in real time when the model server is on", ai_li3: "Choose from Neo-2.0 · Neo-2.0 Mini · Neo-1 Plus · Neo-1",
     ai_cta: 'Start chatting <span class="arrow">→</span>',
     cloud_sub: "A small virtual server in a few taps",
-    cloud_li1: "A free server running on the operator's phone (1 vCPU · 512MB RAM · up to 4)", cloud_li2: "If the server is unreachable, practice mode runs on this device", cloud_li3: "Web terminal · start / stop / restart / delete", cloud_li4: "Includes ask-cli · Railway free practice guides", cloud_li5: "Extend every 30 minutes to keep it running",
+    cloud_li1: "A free server running on the operator's phone (1 vCPU · 512MB RAM · up to 8)", cloud_li2: "If the server is unreachable, practice mode runs on this device", cloud_li3: "Web terminal · start / stop / restart / delete", cloud_li4: "Includes ask-cli · Railway free practice guides", cloud_li5: "Extend every 30 minutes to keep it running",
     cloud_cta: 'Open console <span class="arrow">→</span>',
     ed_sub: "A browser-based real-time video editor",
     ed_li1: "Timeline scrubbing · play/pause preview", ed_li2: "Add, drag and trim subtitle overlays", ed_li3: "5 filters (B&W · Cyberpunk Blue · Vintage …)", ed_li4: "0.5x – 2x playback speed", ed_li5: "Record with MediaRecorder → save as WebM / MP4",
@@ -329,7 +338,26 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:14p
   var pill = document.getElementById("statusPill");
   if (!pill) return;
   var short = { site: "사이트", phone: "폰 백엔드", ai: "AI 백엔드" };
+  /* Cloud 카드의 노드 상태 줄: /api/status 의 phone(NeoVPS) 확인 결과를 쓴다. */
+  var nodeLine = document.getElementById("nodeLine");
+  var nodeLineText = document.getElementById("nodeLineText");
+  function paintNode(data) {
+    if (!nodeLine || !nodeLineText) return;
+    nodeLine.hidden = false;
+    var phone = (data && Array.isArray(data.targets)) ? data.targets.filter(function (t) { return t.id === "phone"; })[0] : null;
+    if (phone && phone.status === "up") {
+      nodeLine.className = "nodeline ok";
+      nodeLineText.textContent = "노드 연결됨 · 온라인";
+    } else if (phone) {
+      nodeLine.className = "nodeline bad";
+      nodeLineText.textContent = "노드 오프라인 · " + (phone.detail || "연결을 확인해 주세요");
+    } else {
+      nodeLine.className = "nodeline";
+      nodeLineText.textContent = "노드 상태를 확인할 수 없어요";
+    }
+  }
   function paint(data) {
+    paintNode(data);
     if (!data || !Array.isArray(data.targets)) {
       pill.textContent = "● 상태를 확인할 수 없어요";
       pill.className = "statuspill";

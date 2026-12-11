@@ -53,7 +53,7 @@ On a Podroid node, store the database on a persistent path such as `/var/lib/neo
 One portal, four apps (`docs/index.html`):
 
 - **Neo AI 채팅** — [docs/ai/index.html](docs/ai/index.html), served at `/ai`. Selectable models: Neo-2.0, Neo-1 Plus and Neo-1 (the buttons are registered client-side; the backend maps each id with `AI_MODELS`). The Neo-2 series uses 2024 (GPT-4o era) knowledge as its baseline.
-- **NeoOS Cloud** — [docs/cloud/index.html](docs/cloud/index.html), served at `/cloud`. Podroid-only guest console with a local engine: deploy, start/stop/reboot/delete and the web terminal work without any backend, with state kept in the browser. `MAX_INSTANCES=4`, Podroid guests are cleaned up after 30 minutes, `ask-cli` install guide, and the Railway free-sandbox quick start. An optional API mode forwards actions to the Podroid backend ([docs/vps/README.md](docs/vps/README.md)).
+- **NeoOS Cloud** — [docs/cloud/index.html](docs/cloud/index.html), served at `/cloud`. Podroid-only guest console with a local engine: deploy, start/stop/reboot/delete and the web terminal work without any backend, with state kept in the browser. `MAX_INSTANCES=8`, Podroid guests are cleaned up after 30 minutes, `ask-cli` install guide, and the Railway free-sandbox quick start. An optional API mode forwards actions to the Podroid backend ([docs/vps/README.md](docs/vps/README.md)).
 - **NeoOS CapCut Studio** — [docs/editor/index.html](docs/editor/index.html), served at `/editor`. Browser video editor: canvas preview, timeline, text overlays, filters, speed control, and MediaRecorder export.
 - **콩밥 먹기: 감옥 생존기 v1.1** — [docs/bean-jail/index.html](docs/bean-jail/index.html), served at `/game`. Retro-sound survival mini game with new events and a hidden ending.
 

@@ -35,7 +35,7 @@ class NoMaintenanceLockTests(unittest.TestCase):
         self.assertNotIn("CONTROL_ACTIONS_ENABLED", html)
         self.assertNotIn("보안 점검 중 · 배포 일시 중지", html)
         self.assertNotIn("제어 기능은 임시 비활성화", html)
-        self.assertIn("const MAX_INSTANCES=4;", html)
+        self.assertIn("const MAX_INSTANCES=8;", html)
         self.assertIn("btn.disabled=full;", html)
         self.assertIn("$('server-name').disabled=false;", html)
 
@@ -155,6 +155,43 @@ class PodroidOnlyTests(unittest.TestCase):
             config = json.loads((ROOT / relative).read_text(encoding='utf-8'))
             for rewrite in config['rewrites']:
                 self.assertNotEqual(rewrite['source'], rewrite['destination'])
+
+
+class NodeStatusUiTests(unittest.TestCase):
+    """8대 상한과 노드 상태 표시가 실제 서버 응답을 쓰는지 검사한다."""
+
+    def setUp(self):
+        self.cloud = read("cloud/index.html")
+        self.home = read("index.html")
+
+    def test_limit_is_eight_everywhere(self):
+        self.assertIn("const MAX_INSTANCES=8;", self.cloud)
+        self.assertIn("무료로 8대까지", self.cloud)
+        self.assertIn("최대 8대", self.home)
+        self.assertIn("512MB RAM · up to 8", self.home)
+        self.assertIn(
+            'MAX_CONTAINERS", "8"',
+            (ROOT / "podroid_vps_server.py").read_text(encoding="utf-8"),
+        )
+        self.assertIn(
+            "MAX_CONTAINERS:-8",
+            (ROOT / "docker-compose.yml").read_text(encoding="utf-8"),
+        )
+
+    def test_node_card_renders_from_api_response(self):
+        self.assertIn('id="nodeCard"', self.cloud)
+        self.assertIn('id="node-list"', self.cloud)
+        self.assertIn("nodeState.status='online'", self.cloud)
+        self.assertIn("result.data.node", self.cloud)
+        self.assertIn("result.data.capacity.used", self.cloud)
+        # 응답을 못 받았을 때도 상태가 정확해야 한다(가짜 '온라인' 금지).
+        self.assertIn("nodeState.status='offline'", self.cloud)
+        self.assertIn("nodeState.status='unset'", self.cloud)
+        self.assertIn("nodeState.status='login'", self.cloud)
+
+    def test_home_cloud_card_shows_node_state(self):
+        self.assertIn('id="nodeLine"', self.home)
+        self.assertIn('t.id === "phone"', self.home)
 
 
 class ScriptSyntaxTests(unittest.TestCase):

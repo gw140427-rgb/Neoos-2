@@ -47,9 +47,9 @@ network.
 
 ### Guardrails
 
-- `MAX_CONTAINERS` (default `4`) caps simultaneous guests. The next request gets
+- `MAX_CONTAINERS` (default `8`) caps simultaneous guests. The next request gets
   `429 {"error": "capacity_full"}`. `GET /api/instances` reports
-  `capacity: {"used", "max"}` and the console shows it as `사용 중 N / 4 슬롯`.
+  `capacity: {"used", "max"}` and the console shows it as `사용 중 N / 8 슬롯`.
 - Protected containers are never stopped, deleted or expired: `PROTECTED_CONTAINERS`
   (default `box`), anything named `user-vps-*` (`PROTECTED_PREFIXES`), and every
   container without the `neoos.managed=guest` label — including anything that
@@ -68,7 +68,7 @@ network.
 | --- | --- | --- |
 | `PORT` / `HOST` | `8080` / `0.0.0.0` | listen address |
 | `NEOOS_API_TOKEN` | empty (open) | bearer token |
-| `MAX_CONTAINERS` | `4` | guest slots |
+| `MAX_CONTAINERS` | `8` | guest slots |
 | `NEOOS_TTL_SECONDS` | `1800` | guest lifetime |
 | `NEOOS_REAPER_INTERVAL` | `60` | janitor period |
 | `PROTECTED_CONTAINERS` | `box` | never stopped/deleted |
