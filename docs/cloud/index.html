@@ -196,7 +196,7 @@ input:disabled,select:disabled{opacity:.55}
     </div>
     <div class="head-pills">
       <span class="pill" id="servicePill"><span class="pill-dot"></span> 연결 확인 중</span>
-      <span class="pill" id="slotPill" style="color:#bcdcff;border-color:#1c5a91;background:#0d1e31">무료 서버 0 / 2개 사용 중</span>
+      <span class="pill" id="slotPill" style="color:#bcdcff;border-color:#1c5a91;background:#0d1e31">무료 서버 0 / 4개 사용 중</span>
       <div class="authbar" data-neo-auth hidden>
         <span class="authuser" data-neo-auth-user hidden></span>
         <span class="authban" data-neo-auth-banned hidden>이용이 정지된 계정이에요</span>
@@ -234,8 +234,8 @@ input:disabled,select:disabled{opacity:.55}
   <section class="stats" aria-label="클라우드 요약">
     <div class="stat">
       <div class="stat-label">내 가상 서버</div>
-      <div class="stat-val blue" id="total-count">– / 2대</div>
-      <div class="stat-sub">무료로 2대까지</div>
+      <div class="stat-val blue" id="total-count">– / 4대</div>
+      <div class="stat-sub">무료로 4대까지</div>
       <div class="quota-bar"><span id="quotaBar"></span></div>
     </div>
     <div class="stat">
@@ -393,7 +393,7 @@ input:disabled,select:disabled{opacity:.55}
     <div class="card-head"><h2 id="guardTitle">🛡️ 안심하고 써도 되는 이유</h2><span class="pill" style="color:#bcdcff;border-color:#1c5a91;background:#0d1e31">자동 적용</span></div>
     <ul class="glist">
       <li><b>개인 프로젝트예요</b><small>이 사이트를 만든 사람의 휴대폰에서 돌아가는 작은 서버예요 · 폰이 꺼지면 서버도 잠시 멈출 수 있어요</small></li>
-      <li><b>무료 서버 2대까지</b><small>한 사람이 2대까지 쓸 수 있어요 · 넘으면 잠시 기다려 주세요</small></li>
+      <li><b>무료 서버 4대까지</b><small>한 사람이 4대까지 쓸 수 있어요 · 넘으면 잠시 기다려 주세요</small></li>
       <li><b>사양은 자동으로 안전하게</b><small>1 vCPU · 512MB 무료 서버부터 · 최대 2 vCPU · 2GB까지</small></li>
       <li><b>30분 뒤 자동 정리</b><small>만료되면 자동으로 사라져요 · 연장 버튼으로 30분씩 더 쓸 수 있어요</small></li>
       <li><b>끄기·켜기 자유롭게</b><small>잠시 꺼 두거나 다시 시작할 수 있어요</small></li>
@@ -517,7 +517,7 @@ input:disabled,select:disabled{opacity:.55}
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
-const MAX_INSTANCES=2;
+const MAX_INSTANCES=4;
 const PROTECTED_ID=(typeof window!=='undefined'&&window.NEOOS_PROTECTED_ID)||'';
 const ASK_CLI_CMD='curl -fsSL https://raw.githubusercontent.com/gw140427-rgb/ask-cli/main/install.sh | bash';
 const KEYS={
