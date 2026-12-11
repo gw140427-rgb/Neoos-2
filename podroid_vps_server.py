@@ -1508,10 +1508,31 @@ class Handler(BaseHTTPRequestHandler):
                 },
             )
             return
+        # Podroid's dockerd runs restricted: it may reject --cap-add (the
+        # 98a83cd hardening) even though the same flags work on a normal
+        # host — creation worked until that commit and has failed with
+        # docker_error since. Retry once without the cap-add so the guest
+        # still starts; only the sshd session hardening is lost on hosts
+        # that cannot grant the caps. A failure here is never a name
+        # clash (that is checked above), so a retry cannot mask one.
+        run_error = None
         try:
             docker(command, timeout=180)
         except (OSError, subprocess.SubprocessError) as exc:
-            self.docker_failed(exc)
+            run_error = exc
+        if run_error is not None:
+            self.log_error(
+                "docker run with --cap-add failed (%s); retrying without it",
+                type(run_error).__name__,
+            )
+            reduced = [arg for arg in command if not arg.startswith("--cap-add=")]
+            try:
+                docker(reduced, timeout=180)
+                run_error = None
+            except (OSError, subprocess.SubprocessError) as exc:
+                run_error = exc
+        if run_error is not None:
+            self.docker_failed(run_error)
             return
 
         # Report what Docker actually shows, so ports and state are real.

@@ -47,6 +47,7 @@ class FakeDocker:
         self.exec_error = exec_error
         self.calls = []
         self.fail_on = set()
+        self.fail_next_run = False
 
     def __call__(self, cmd, **kwargs):
         if kwargs.get("shell"):
@@ -63,6 +64,9 @@ class FakeDocker:
             lines = ["%s|%s|%s" % (cid, value["cpu"], value["mem"]) for cid, value in self.stats.items()]
             return done(cmd, "\n".join(lines))
         if verb == "run":
+            if self.fail_next_run:
+                self.fail_next_run = False
+                raise subprocess.CalledProcessError(1, cmd, output="", stderr="operation not permitted")
             name = cmd[cmd.index("--name") + 1]
             mapping = cmd[cmd.index("-p") + 1]
             labels = ",".join(cmd[index + 1] for index, item in enumerate(cmd) if item == "--label")
@@ -310,6 +314,44 @@ class PodroidPanelTests(unittest.TestCase):
         self.assertIn("neoos.managed=guest", run)
         expires = [item for item in run if item.startswith("neoos.expires_at=")][0]
         self.assertAlmostEqual(int(expires.split("=", 1)[1]), int(time.time()) + 1800, delta=5)
+
+    def test_create_retries_without_cap_add_when_dockerd_rejects_it(self):
+        # Podroid's dockerd may reject --cap-add (98a83cd hardening) even
+        # though the flags work on a normal host: creation worked until
+        # that commit and has failed with docker_error since. Create must
+        # retry once without the cap-add instead of failing outright.
+        fake = FakeDocker()
+        fake.fail_next_run = True
+        with self.panel(fake):
+            status, _, body = self.request(
+                "POST",
+                "/api/instances",
+                {"name": "guest-retry", "os": "alpine", "instance_type": "podroid-guest", "volume_gb": 8},
+                headers=self.authed(),
+            )
+        payload = json.loads(body)
+        self.assertEqual(status, 202, body)
+        runs = [call for call in fake.calls if call[1] == "run"]
+        self.assertEqual(len(runs), 2)
+        self.assertIn("--cap-add=SETUID,SETGID,CHOWN,FOWNER,DAC_OVERRIDE", runs[0])
+        self.assertNotIn("--cap-add=SETUID,SETGID,CHOWN,FOWNER,DAC_OVERRIDE", runs[1])
+        self.assertIn("--cap-drop=ALL", runs[1])
+
+    def test_create_reports_docker_error_when_both_run_attempts_fail(self):
+        fake = FakeDocker()
+        fake.fail_on = {"run"}
+        with self.panel(fake):
+            status, _, body = self.request(
+                "POST",
+                "/api/instances",
+                {"name": "guest-fail", "os": "alpine", "instance_type": "podroid-guest", "volume_gb": 8},
+                headers=self.authed(),
+            )
+        payload = json.loads(body)
+        self.assertEqual(status, 500, body)
+        self.assertEqual(payload["error"], "docker_error")
+        runs = [call for call in fake.calls if call[1] == "run"]
+        self.assertEqual(len(runs), 2)
 
     def test_create_waits_for_the_guest_image_instead_of_building_inline(self):
         # The guest image is a local tag, and building it takes minutes on
