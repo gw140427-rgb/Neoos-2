@@ -355,7 +355,11 @@ class PodroidPanelTests(unittest.TestCase):
     # -- guest images -------------------------------------------------------
     def _reset_guest_image_states(self):
         with podroid_vps_server._guest_image_lock:
-            for tag in (podroid_vps_server.GUEST_IMAGE, podroid_vps_server.GUEST_ALPINE_IMAGE):
+            for tag in (
+                podroid_vps_server.GUEST_IMAGE,
+                podroid_vps_server.GUEST_ALPINE_IMAGE,
+                podroid_vps_server.GUEST_DEBIAN_IMAGE,
+            ):
                 podroid_vps_server._guest_image_slot_locked(tag).update(
                     {"state": "unknown", "error": None, "at": 0.0}
                 )
@@ -401,6 +405,34 @@ class PodroidPanelTests(unittest.TestCase):
         self.assertEqual(build[build.index("-t") + 1], podroid_vps_server.GUEST_ALPINE_IMAGE)
         self.assertTrue(build[-1].endswith("docker/guest-alpine"), build[-1])
         self.assertNotIn(podroid_vps_server.GUEST_IMAGE, [call[-3] for call in fake.calls if call[1] == "run"])
+        self.assertEqual(json.loads(body)["instance"]["os"], "Alpine Linux")
+
+    def test_create_without_os_defaults_to_alpine(self):
+        # No "os" in the create request means the lightest image: Alpine is
+        # the default for new guests, so the phone does not build (or wait
+        # for) the Ubuntu image.
+        fake = FakeDocker()
+        fake.fail_on = {"image"}
+        self._reset_guest_image_states()
+        with self.panel(fake):
+            status, _, body = self.request(
+                "POST", "/api/instances", {"name": "guest-default"}, headers=self.authed()
+            )
+            self.assertEqual(status, 503, body)
+            refused = json.loads(body)
+            self.assertEqual(refused["error"], "guest_image_building")
+            self.assertEqual(refused["image"], podroid_vps_server.GUEST_ALPINE_IMAGE)
+            self.assertEqual(self._wait_for_build(podroid_vps_server.GUEST_ALPINE_IMAGE), "ready")
+            self.assertEqual(
+                podroid_vps_server.guest_image_state(podroid_vps_server.GUEST_IMAGE), "missing"
+            )
+            fake.fail_on = set()
+            status, _, body = self.request(
+                "POST", "/api/instances", {"name": "guest-default"}, headers=self.authed()
+            )
+        self.assertEqual(status, 202, body)
+        run = [call for call in fake.calls if call[1] == "run"][0]
+        self.assertEqual(run[-3], podroid_vps_server.GUEST_ALPINE_IMAGE)
         self.assertEqual(json.loads(body)["instance"]["os"], "Alpine Linux")
 
     def test_a_failed_build_is_reported_instead_of_looping_forever(self):
@@ -474,15 +506,14 @@ class PodroidPanelTests(unittest.TestCase):
         self.assertEqual(status, 202, body)
         self.assertEqual([call for call in fake.calls if call[1] == "build"], [])
 
-    def test_ubuntu_and_debian_share_the_ubuntu_base_honestly(self):
-        # One lightweight Ubuntu image serves both choices (a second Debian
-        # base would double the phone's build work for nothing). The list
-        # reports the image that actually runs, not the label the visitor
-        # clicked.
+    def test_debian_runs_its_own_image(self):
+        # Debian no longer shares the Ubuntu base: it has its own slim
+        # image, so the list reports the image that actually runs, not
+        # the label the visitor clicked.
         fake = FakeDocker()
         self._reset_guest_image_states()
         with podroid_vps_server._guest_image_lock:
-            podroid_vps_server._guest_image_slot_locked(podroid_vps_server.GUEST_IMAGE).update(
+            podroid_vps_server._guest_image_slot_locked(podroid_vps_server.GUEST_DEBIAN_IMAGE).update(
                 {"state": "ready", "error": None, "at": time.time()}
             )
         with self.panel(fake):
@@ -491,8 +522,8 @@ class PodroidPanelTests(unittest.TestCase):
             )
         self.assertEqual(status, 202, body)
         run = [call for call in fake.calls if call[1] == "run"][0]
-        self.assertEqual(run[-3], podroid_vps_server.GUEST_IMAGE)
-        self.assertEqual(json.loads(body)["instance"]["os"], "Ubuntu 26.04 LTS")
+        self.assertEqual(run[-3], podroid_vps_server.GUEST_DEBIAN_IMAGE)
+        self.assertEqual(json.loads(body)["instance"]["os"], "Debian 13 Trixie")
 
     def test_public_free_slot_spec_matches_the_console(self):
         self.assertEqual(podroid_vps_server.CPU_LIMIT, "1")

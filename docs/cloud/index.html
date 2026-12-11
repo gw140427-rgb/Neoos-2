@@ -279,17 +279,17 @@ input:disabled,select:disabled{opacity:.55}
     <div class="field" style="margin-bottom:10px">
       <label>1. 어떤 리눅스를 쓸까요?</label>
       <div class="os-grid">
-        <div class="os-choice selected" data-os="ubuntu" role="button" tabindex="0">
+        <div class="os-choice" data-os="ubuntu" role="button" tabindex="0">
           <div class="os-icon">🐧</div><div class="os-title">Ubuntu 26.04 LTS</div><div class="os-desc">안정적인 최신 표준</div>
         </div>
         <div class="os-choice" data-os="debian" role="button" tabindex="0">
           <div class="os-icon">🌀</div><div class="os-title">Debian 13 Trixie</div><div class="os-desc">가볍고 단단한 서버</div>
         </div>
-        <div class="os-choice" data-os="alpine" role="button" tabindex="0">
+        <div class="os-choice selected" data-os="alpine" role="button" tabindex="0">
           <div class="os-icon">🏔️</div><div class="os-title">Alpine Linux</div><div class="os-desc">초경량 고속 부팅</div>
         </div>
       </div>
-      <p class="hint" style="margin:6px 0 0">게스트에는 접속(SSH)·다운로드 도구만 미리 들어 있어요. 필요한 프로그램은 서버 안에서 직접 설치하면 돼요(예: <code>apt-get install -y python3</code>).</p>
+      <p class="hint" style="margin:6px 0 0">게스트에는 접속(SSH)·다운로드 도구만 미리 들어 있어요. 필요한 프로그램은 서버 안에서 직접 설치하면 돼요(예: Alpine은 <code>apk add python3</code>, Ubuntu/Debian은 <code>apt-get install -y python3</code>).</p>
     </div>
 
     <div class="form-grid">
@@ -539,7 +539,7 @@ const PLANS={
 const DEFAULT_TYPE='podroid-guest';
 const NODE_MAX={cpu:2,memMb:2048};
 let instances=[];
-let selectedOs='ubuntu';
+let selectedOs='alpine';
 let selectedType=DEFAULT_TYPE;
 let adminUnlocked=false;
 let slotCapacity={used:0,max:MAX_INSTANCES};
@@ -1185,7 +1185,7 @@ const OS_MAP={
   alpine:{name:'Alpine Linux',icon:'🏔️',kernel:'6.6.22-linuxkit'}
 };
 function newLocalInstance(payload){
-  const osData=OS_MAP[payload.os]||OS_MAP.ubuntu;
+  const osData=OS_MAP[payload.os]||OS_MAP.alpine;
   const plan=PLANS[payload.instance_type]||PLANS[DEFAULT_TYPE];
   const cpu=Math.min(plan.cpu,NODE_MAX.cpu);
   const memMb=Math.min(plan.memMb,NODE_MAX.memMb);
@@ -1565,7 +1565,7 @@ async function deploy(){
   const name=toSafeName(rawName);
   const disk=String(parseInt($('server-disk')&&$('server-disk').value,10)||plan.disk);
   const region=$('server-region')?$('server-region').value:'podroid';
-  const osData=OS_MAP[selectedOs]||OS_MAP.ubuntu;
+  const osData=OS_MAP[selectedOs]||OS_MAP.alpine;
   const cpu=Math.min(plan.cpu,NODE_MAX.cpu);
   const memMb=Math.min(plan.memMb,NODE_MAX.memMb);
   const memText=memMb>=1024?(memMb/1024)+'GB':memMb+'MB';

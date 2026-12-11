@@ -82,31 +82,37 @@ NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,30}$")
 # Any container id or name accepted in a URL path segment.
 REF_RE = re.compile(r"^[a-zA-Z0-9_.-]{2,64}$")
 
-# Guests run one of two prepared images, both built locally on the phone (a
-# local tag cannot be pulled): `neoos-guest` (Ubuntu 26.04 LTS, minimal) and
-# `neoos-guest-alpine` (Alpine, the smallest and fastest build). Both are
-# stripped to what the panel itself needs — sshd on 2222, curl, ip/ping/ps —
-# because a build that also installs a dev stack (Node.js, npm, Python, git)
-# takes far longer than the console's request timeout on a phone (see
-# docker/guest/Dockerfile and docker/guest-alpine/Dockerfile).
+# Guests run one of three prepared images, all built locally on the phone (a
+# local tag cannot be pulled): `neoos-guest-alpine` (Alpine, the smallest and
+# fastest build — and the default for new guests), `neoos-guest` (Ubuntu
+# 26.04 LTS, minimal) and `neoos-guest-debian` (Debian 13 Trixie, minimal).
+# All three are stripped to what the panel itself needs — sshd on 2222,
+# curl, ip/ping/ps — because a build that also installs a dev stack
+# (Node.js, npm, Python, git) takes far longer than the console's request
+# timeout on a phone (see docker/guest/Dockerfile,
+# docker/guest-alpine/Dockerfile and docker/guest-debian/Dockerfile).
 #
-# `alpine` resolves to the Alpine image; `ubuntu` and `debian` share the
-# Ubuntu one (the console lists all three, and a separate Debian base buys
-# nothing here). Both tags can be overridden for unusual layouts.
+# `alpine`, `ubuntu` and `debian` each resolve to their own image (the
+# console lists all three). All tags can be overridden for unusual layouts.
 GUEST_IMAGE = os.environ.get("NEOOS_GUEST_IMAGE", "neoos-guest:latest").strip() or "neoos-guest:latest"
 GUEST_ALPINE_IMAGE = (
     os.environ.get("NEOOS_GUEST_ALPINE_IMAGE", "neoos-guest-alpine:latest").strip()
     or "neoos-guest-alpine:latest"
 )
+GUEST_DEBIAN_IMAGE = (
+    os.environ.get("NEOOS_GUEST_DEBIAN_IMAGE", "neoos-guest-debian:latest").strip()
+    or "neoos-guest-debian:latest"
+)
 OS_IMAGES = {
     "alpine": GUEST_ALPINE_IMAGE,
     "ubuntu": GUEST_IMAGE,
-    "debian": GUEST_IMAGE,
+    "debian": GUEST_DEBIAN_IMAGE,
 }
 # Which bundled build context each tag is built from. Built in this order so
-# that if both tags are overridden to the same name, the default image's
-# context wins.
+# that if tags are overridden to the same name, the Ubuntu image's context
+# wins (GUEST_IMAGE is the fallback tag the no-arg helpers use).
 GUEST_IMAGE_CONTEXTS = {GUEST_ALPINE_IMAGE: "docker/guest-alpine"}
+GUEST_IMAGE_CONTEXTS[GUEST_DEBIAN_IMAGE] = "docker/guest-debian"
 GUEST_IMAGE_CONTEXTS[GUEST_IMAGE] = "docker/guest"
 OS_LABELS = {
     "alpine": ("Alpine Linux", "🏔️"),
@@ -114,9 +120,10 @@ OS_LABELS = {
     "debian": ("Debian 13 Trixie", "🌀"),
     # Image-tag keys: the console's OS choice maps to an image, and a guest's
     # row only carries the image tag — so these name the base that actually
-    # runs (ubuntu and debian share one image).
+    # runs.
     "neoos-guest": ("Ubuntu 26.04 LTS", "🐧"),
     "neoos-guest-alpine": ("Alpine Linux", "🏔️"),
+    "neoos-guest-debian": ("Debian 13 Trixie", "🌀"),
 }
 
 # The public free slot: one vCPU and 512MB of RAM per guest. The console and
@@ -279,17 +286,19 @@ def guest_build_context(image: str | None = None) -> str:
     """Directory holding the Dockerfile for a guest image tag.
 
     Each guest image is built from its own bundled context (docker/guest/,
-    docker/guest-alpine/) — which is also where it lands inside the backend
-    image — and either can be overridden for unusual layouts with
-    NEOOS_GUEST_CONTEXT / NEOOS_GUEST_ALPINE_CONTEXT.
+    docker/guest-alpine/, docker/guest-debian/) — which is also where it
+    lands inside the backend image — and either can be overridden for
+    unusual layouts with NEOOS_GUEST_CONTEXT / NEOOS_GUEST_ALPINE_CONTEXT /
+    NEOOS_GUEST_DEBIAN_CONTEXT.
     """
     tag = (image or GUEST_IMAGE).strip() or GUEST_IMAGE
     directory = GUEST_IMAGE_CONTEXTS.get(tag, "docker/guest")
-    variable = (
-        "NEOOS_GUEST_ALPINE_CONTEXT"
-        if directory.endswith("guest-alpine")
-        else "NEOOS_GUEST_CONTEXT"
-    )
+    if directory.endswith("guest-alpine"):
+        variable = "NEOOS_GUEST_ALPINE_CONTEXT"
+    elif directory.endswith("guest-debian"):
+        variable = "NEOOS_GUEST_DEBIAN_CONTEXT"
+    else:
+        variable = "NEOOS_GUEST_CONTEXT"
     configured = os.environ.get(variable, "").strip()
     if configured:
         return configured
@@ -1250,9 +1259,9 @@ class Handler(BaseHTTPRequestHandler):
                 "provider": "podroid",
                 "node": NODE_NAME,
                 "region": NODE_NAME,
-                # `guest_image` / `guest_image_error` describe the default
-                # (Ubuntu) image, which older consoles read; `guest_images`
-                # carries the state of every image the console can pick, so a
+                # `guest_image` / `guest_image_error` describe the Ubuntu
+                # image, which older consoles read; `guest_images` carries
+                # the state of every image the console can pick, so a
                 # failed build can be shown with its reason instead of a
                 # vague "preparing".
                 "guest_image": guest_image_state(),
@@ -1353,7 +1362,7 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
 
-        os_choice = str(data.get("os", "ubuntu")).strip().lower()
+        os_choice = str(data.get("os", "alpine")).strip().lower()
         image = OS_IMAGES.get(os_choice)
         if not image:
             self.send_json(
