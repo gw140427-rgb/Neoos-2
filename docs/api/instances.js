@@ -132,7 +132,7 @@ function validCreateBody(text) {
     return null;
   }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
-  if (typeof body.name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,63}$/.test(body.name)) return null;
+  if (typeof body.name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,30}$/.test(body.name)) return null;
   if (!['ubuntu', 'debian', 'alpine'].includes(body.os)) return null;
   if (body.instance_type !== undefined && (typeof body.instance_type !== 'string' || body.instance_type.length > 32)) return null;
   if (body.volume_gb !== undefined && (!Number.isInteger(body.volume_gb) || body.volume_gb < 1 || body.volume_gb > 64)) return null;
@@ -205,7 +205,7 @@ export default async function handler(req, res) {
     if (COLLECTION.test(path) && !validCreateBody(text)) {
       return res.status(400).json({
         error: 'invalid_payload',
-        message: 'name(2~64자), os(ubuntu|debian|alpine), volume_gb(1~64)만 허용됩니다.'
+        message: 'name(2~31자), os(ubuntu|debian|alpine), volume_gb(1~64)만 허용됩니다.'
       });
     }
     const contentType = String((req.headers && req.headers['content-type']) || '');
