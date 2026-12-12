@@ -1,10 +1,9 @@
 /* NeoOS · Supabase 로그인 (메인 페이지와 /ai, /admin 페이지가 함께 쓰는 공용 모듈)
  *
- * 로그인 방식 (2026-12-03 최종 연결):
+ * 로그인 방식:
  *   1) GitHub OAuth — signInWithOAuth({ provider: 'github' })
  *   2) 이메일 매직링크 — signInWithOtp({ email }) → 메일의 링크를 누르면 로그인
- * 구글 로그인은 Google Cloud Console 접근 제한(감독 계정) 때문에 보류 중이라
- * 버튼을 넣지 않았다. 나중에 켜게 되면 signInWithOAuth provider만 추가하면 된다.
+ *   3) Google OAuth — signInWithOAuth({ provider: 'google' }) (2026-12-12 연결)
  *
  * 아래 상수는 Supabase 프로젝트 값으로 채워져 있다.
  * publishable(anon) 키는 브라우저에 공개되는 용도의 키라 코드에 넣어도 된다.
@@ -50,6 +49,7 @@
       logout: box.querySelector('[data-neo-auth-logout]'),
       user: box.querySelector('[data-neo-auth-user]'),
       banned: box.querySelector('[data-neo-auth-banned]'),
+      google: box.querySelector('[data-neo-auth-google]'),
       emailToggle: box.querySelector('[data-neo-auth-email-toggle]'),
       emailForm: box.querySelector('[data-neo-auth-email-form]'),
       emailInput: box.querySelector('[data-neo-auth-email-input]'),
@@ -179,11 +179,28 @@
     });
   }
 
+  /* [data-neo-auth] 영역에 구글 로그인 버튼이 없으면 만들어 붙인다 */
+  function ensureGoogleUi(box) {
+    if (box.querySelector('[data-neo-auth-google]')) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'authbtn';
+    btn.setAttribute('data-neo-auth-google', '');
+    btn.textContent = 'Google로 로그인';
+    btn.addEventListener('click', signInWithGoogle);
+    var emailToggle = box.querySelector('[data-neo-auth-email-toggle]');
+    var logout = box.querySelector('[data-neo-auth-logout]');
+    if (emailToggle) box.insertBefore(btn, emailToggle);
+    else if (logout) box.insertBefore(btn, logout);
+    else box.appendChild(btn);
+  }
+
   function render() {
     boxes().forEach(function (box, idx) {
       var p = parts(box);
       var user = session && session.user;
       if (p.login) p.login.hidden = Boolean(user);
+      if (p.google) p.google.hidden = Boolean(user);
       if (p.emailToggle) p.emailToggle.hidden = Boolean(user);
       if (p.emailForm) p.emailForm.hidden = Boolean(user) || !emailOpen[idx];
       if (p.logout) p.logout.hidden = !user;
@@ -256,6 +273,14 @@
     });
   }
 
+  function signInWithGoogle() {
+    if (!client) return;
+    client.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: redirectTarget() }
+    });
+  }
+
   function signInWithEmail(email) {
     if (!client) return Promise.resolve({ error: { message: '로그인이 아직 연결되지 않았어요' } });
     return client.auth.signInWithOtp({
@@ -283,6 +308,7 @@
   function wire() {
     boxes().forEach(function (box, idx) {
       ensureEmailUi(box, idx);
+      ensureGoogleUi(box);
       var p = parts(box);
       if (p.login) p.login.addEventListener('click', signIn);
       if (p.logout) p.logout.addEventListener('click', signOut);
@@ -344,6 +370,7 @@
     isBanned: function () { return isBannedNow(pendingBan); },
     signIn: signIn,
     signInWithGithub: signIn,
+    signInWithGoogle: signInWithGoogle,
     signInWithEmail: signInWithEmail,
     signOut: signOut
   };
