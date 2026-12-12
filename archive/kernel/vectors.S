@@ -1,4 +1,15 @@
-// NeoOS exception vectors: IRQ goes to irq_dispatch (C), sync exceptions report and hang.
+// NeoOS exception vectors.
+//   IRQ          -> irq_dispatch (C), which may return a different stack to
+//                   switch tasks.
+//   Sync/SError  -> report ESR/ELR/FAR. A synchronous fault is fatal unless
+//                   the fault handler asks to resume (it does that only for a
+//                   physical-address probe that must tolerate unmapped memory).
+//
+// Both entries save the full integer register frame before calling C: the
+// handler is ordinary C code and is free to clobber x0-x18, so a resume path
+// must put every register back exactly as the interrupted code left it.
+// (Overwriting registers here used to be invisible because sync faults only
+// ended in a halt; resuming showed it immediately.)
 .section .text.vectors
 .global vectors
 .balign 0x800
@@ -20,7 +31,7 @@ vectors:
     .balign 0x80
     b hang_vec
     .balign 0x80
-    b hang_vec
+    b serror_entry
     // Lower EL AArch64
     .balign 0x80
     b hang_vec
@@ -40,15 +51,7 @@ vectors:
     .balign 0x80
     b hang_vec
 
-sync_entry:
-    bl sync_exception_report
-hang_sync:
-    b hang_sync
-
-hang_vec:
-    b hang_vec
-
-irq_entry:
+.macro SAVE_REGS
     sub sp, sp, #272
     stp x0, x1, [sp, #0]
     stp x2, x3, [sp, #16]
@@ -70,6 +73,49 @@ irq_entry:
     str x0, [sp, #248]
     mrs x0, spsr_el1
     str x0, [sp, #256]
+.endm
+
+.macro RESTORE_REGS
+    ldr x30, [sp, #240]
+    ldp x28, x29, [sp, #224]
+    ldp x26, x27, [sp, #208]
+    ldp x24, x25, [sp, #192]
+    ldp x22, x23, [sp, #176]
+    ldp x20, x21, [sp, #160]
+    ldp x18, x19, [sp, #144]
+    ldp x16, x17, [sp, #128]
+    ldp x14, x15, [sp, #112]
+    ldp x12, x13, [sp, #96]
+    ldp x10, x11, [sp, #80]
+    ldp x8, x9, [sp, #64]
+    ldp x6, x7, [sp, #48]
+    ldp x4, x5, [sp, #32]
+    ldp x2, x3, [sp, #16]
+    ldp x0, x1, [sp, #0]
+    add sp, sp, #272
+.endm
+
+sync_entry:
+    SAVE_REGS
+    bl sync_exception_report
+    cbz x0, hang_sync
+    // The handler fixed up elr_el1; only the integer registers need restoring.
+    RESTORE_REGS
+    eret
+hang_sync:
+    b hang_sync
+
+serror_entry:
+    SAVE_REGS
+    bl serror_report
+hang_serror:
+    b hang_serror
+
+hang_vec:
+    b hang_vec
+
+irq_entry:
+    SAVE_REGS
     mov x0, sp
     bl irq_dispatch
     mov sp, x0
@@ -77,21 +123,5 @@ irq_entry:
     msr elr_el1, x0
     ldr x0, [sp, #256]
     msr spsr_el1, x0
-    ldp x0, x1, [sp, #0]
-    ldp x2, x3, [sp, #16]
-    ldp x4, x5, [sp, #32]
-    ldp x6, x7, [sp, #48]
-    ldp x8, x9, [sp, #64]
-    ldp x10, x11, [sp, #80]
-    ldp x12, x13, [sp, #96]
-    ldp x14, x15, [sp, #112]
-    ldp x16, x17, [sp, #128]
-    ldp x18, x19, [sp, #144]
-    ldp x20, x21, [sp, #160]
-    ldp x22, x23, [sp, #176]
-    ldp x24, x25, [sp, #192]
-    ldp x26, x27, [sp, #208]
-    ldp x28, x29, [sp, #224]
-    ldr x30, [sp, #240]
-    add sp, sp, #272
+    RESTORE_REGS
     eret

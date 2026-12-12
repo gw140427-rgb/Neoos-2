@@ -54,7 +54,10 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable
     if (!buf) { Print(L"loader: AllocatePool failed\r\n"); return EFI_OUT_OF_RESOURCES; }
     UINTN read_size = file_size;
     status = file->Read(file, &read_size, buf);
-    if (EFI_ERROR(status) || read_size != file_size) { Print(L"loader: Read failed\r\n"); return status; }
+    if (EFI_ERROR(status) || read_size != file_size) {
+        Print(L"loader: Read failed (%d of %d bytes)\r\n", (UINT64)read_size, (UINT64)file_size);
+        return EFI_ERROR(status) ? status : EFI_LOAD_ERROR;   /* short read is an error too */
+    }
     file->Close(file);
 
     struct elf64_ehdr *eh = (struct elf64_ehdr *)buf;
@@ -63,11 +66,23 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable
         Print(L"loader: not an AArch64 ELF\r\n");
         return EFI_LOAD_ERROR;
     }
+    // Bound the program header table against the file we actually read, so a
+    // truncated or corrupt kernel.elf cannot make the loader read past its buffer.
+    if (eh->e_phentsize != sizeof(struct elf64_phdr) ||
+        eh->e_phoff > file_size ||
+        (UINT64)eh->e_phnum * sizeof(struct elf64_phdr) > file_size - eh->e_phoff) {
+        Print(L"loader: bad program header table\r\n");
+        return EFI_LOAD_ERROR;
+    }
     Print(L"loader: kernel.elf %d bytes, entry %lx\r\n", (UINT64)file_size, eh->e_entry);
 
     for (int i = 0; i < eh->e_phnum; i++) {
         struct elf64_phdr *ph = (struct elf64_phdr *)(buf + eh->e_phoff + i * eh->e_phentsize);
         if (ph->p_type != 1) continue; // PT_LOAD
+        if (ph->p_offset > file_size || ph->p_filesz > file_size - ph->p_offset) {
+            Print(L"loader: segment outside the file\r\n");
+            return EFI_LOAD_ERROR;
+        }
         UINT8 *dest = (UINT8 *)(UINTN)ph->p_paddr;
         UINT8 *src = buf + ph->p_offset;
         for (UINT64 j = 0; j < ph->p_filesz; j++) dest[j] = src[j];
