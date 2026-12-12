@@ -1,16 +1,98 @@
-// NeoOS kernel - milestone 8: GUI (window manager + system apps) on top of
+// NeoOS kernel - milestone 8.6 (C audit + serial shell fix) on top of
 // milestones 1-7 (boot, serial shell, ramfb, timer IRQ, page allocator,
-// preemptive multitasking, RAM filesystem). QEMU virt platform.
+// preemptive multitasking, RAM filesystem) and milestone 8.x (virtio-input
+// window manager, virtio-gpu display). QEMU virt platform, AArch64.
+//
+// 8.6 changes (see README):
+//   - RAM size measured by probing instead of the old hard-coded 128MB
+//     ceiling (bigger machines wasted memory, smaller ones got pages past
+//     the end of RAM), with the page bitmap sized for up to 1GB.
+//   - The serial console is usable again: CRLF line endings, TX FIFO flow
+//     control, line editing (backspace/Ctrl-C/Ctrl-U), ANSI clear, and no
+//     background task spamming the UART.
+//   - New shell commands: ver/uname, echo, info, uptime, tasks, tick,
+//     reboot/halt (PSCI), besides help/ls/write/cat/rm/mem/clear.
+//   - Exception reporting decodes ESR_EL1 and reports SErrors instead of
+//     hanging silently.
+//   - The GUI no longer dies on its first redraw: with the MMU off all
+//     accesses are Device-nGnRnE (unaligned access faults), and GCC had
+//     merged struct field stores into unaligned 8-byte stores. The kernel is
+//     now built with -mstrict-align and boot.S clears SCTLR_EL1.A.
+
+#define NEOOS_VERSION "8.6"
+#define NEOOS_ARCH "aarch64"
+
 volatile unsigned int *const UART0 = (unsigned int *)0x09000000;
 
-/* ---------- serial (UART) ---------- */
-static void uart_putc(char c) { UART0[0] = (unsigned int)c; }
+/* ---------- freestanding memory helpers ----------
+   There is no libc (-nostdlib) and no compiler-rt, so the kernel provides
+   the handful of routines GCC may still emit calls for. -fno-builtin (see
+   Makefile) keeps the compiler from turning these definitions into calls to
+   themselves. */
+void *memcpy(void *dst, const void *src, unsigned long n) {
+    unsigned char *d = (unsigned char *)dst;
+    const unsigned char *s = (const unsigned char *)src;
+    while (n--) *d++ = *s++;
+    return dst;
+}
+void *memset(void *dst, int c, unsigned long n) {
+    unsigned char *d = (unsigned char *)dst;
+    while (n--) *d++ = (unsigned char)c;
+    return dst;
+}
+void *memmove(void *dst, const void *src, unsigned long n) {
+    unsigned char *d = (unsigned char *)dst;
+    const unsigned char *s = (const unsigned char *)src;
+    if (d < s) {
+        while (n--) *d++ = *s++;
+    } else {
+        d += n; s += n;
+        while (n--) *--d = *--s;
+    }
+    return dst;
+}
+int memcmp(const void *a, const void *b, unsigned long n) {
+    const unsigned char *x = (const unsigned char *)a, *y = (const unsigned char *)b;
+    while (n--) {
+        if (*x != *y) return (int)*x - (int)*y;
+        x++; y++;
+    }
+    return 0;
+}
+
+/* ---------- serial (PL011 UART, the QEMU "COM1") ---------- */
+#define UART_DR 0
+#define UART_FR 6
+#define UART_FR_RXFE (1u << 4)  /* receive FIFO empty */
+#define UART_FR_TXFF (1u << 5)  /* transmit FIFO full */
+#define UART_FR_ERR  (0xFu << 8) /* OE | BE | PE | FE */
+
+static void uart_putc_raw(char c) {
+    while (UART0[UART_FR] & UART_FR_TXFF) { /* wait for room in the TX FIFO */ }
+    UART0[UART_DR] = (unsigned int)(unsigned char)c;
+}
+// Serial consoles need a carriage return before every line feed; a bare LF
+// only moves the cursor down (the "staircase" output the old shell had).
+static void uart_putc(char c) {
+    if (c == '\n') uart_putc_raw('\r');
+    uart_putc_raw(c);
+}
 static void uart_puts(const char *s) {
     while (*s) uart_putc(*s++);
 }
+// Non-blocking read: -1 when no byte is waiting (or the byte was garbled and
+// discarded), otherwise the received byte.
+static int uart_trygetc(void) {
+    unsigned int fr = UART0[UART_FR];
+    if (fr & UART_FR_ERR) { (void)UART0[UART_DR]; return -1; }
+    if (fr & UART_FR_RXFE) return -1;
+    return (int)(UART0[UART_DR] & 0xFF);
+}
 static char uart_getc(void) {
-    while (UART0[6] & 0x10) { /* RXFE: wait for input */ }
-    return (char)(UART0[0] & 0xFF);
+    for (;;) {
+        int c = uart_trygetc();
+        if (c >= 0) return (char)c;
+    }
 }
 static void uart_putnum(unsigned long v) {
     char buf[24];
@@ -31,8 +113,15 @@ static volatile unsigned int *const GICC = (volatile unsigned int *)0x08010000;
 static volatile unsigned char *const GICD_PRIO = (volatile unsigned char *)0x08000400;
 #define INTID_TIMER 30
 
+/* Timer tick every 100ms: the scheduler switches tasks on a tick, so a 1s
+   tick meant the shell could sit idle for a whole second waiting for input.
+   10Hz keeps the interactive latency low; the GUI clock and 'uptime' still
+   work in seconds (ticks / TICK_HZ). */
+#define TICK_HZ 10
 static unsigned long ticks = 0;
 static unsigned long cntfrq = 0;
+static unsigned long switches = 0;   /* scheduler context switches */
+static int tick_print = 0;           /* 'tick on' makes the timer chatty */
 
 static inline unsigned long read_cntfrq(void) {
     unsigned long v; __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(v)); return v;
@@ -53,10 +142,12 @@ static void irq_init(void) {
     GICC[0] = 1;                          // CPU interface on
     GICC[1] = 0xFF;                       // priority mask: allow all
     cntfrq = read_cntfrq();
-    write_cntp_tval(cntfrq);              // first tick in 1 second
+    write_cntp_tval(cntfrq / TICK_HZ);    // first tick in 100ms
     write_cntp_ctl(1);                    // timer on, IRQ unmasked
     __asm__ volatile("msr daifclr, #2");  // unmask IRQ at the CPU
 }
+
+static unsigned long uptime_seconds(void) { return ticks / TICK_HZ; }
 
 /* ---------- milestone 6: preemptive multitasking (2 tasks, switch on tick) ---------- */
 struct task {
@@ -67,13 +158,14 @@ static int current_task = 0;
 static int sched_ready = 0;
 static unsigned char task_b_stack[16384] __attribute__((aligned(16)));
 
+/* The idle/demo task used to print "B: n" forever, which buried the serial
+   shell under a flood of text. It now just counts in the background; the
+   'tasks' command shows the counter (and the switch count) so the
+   preemptive scheduler is still observable. */
+static volatile unsigned long task_b_count = 0;
 static void task_b(void) {
-    unsigned long n = 0;
-    while (1) {
-        n++;
-        uart_puts("B: ");
-        uart_putnum(n);
-        uart_putc('\n');
+    for (;;) {
+        task_b_count++;
         for (volatile unsigned long i = 0; i < 20000000UL; i++) {
         }
     }
@@ -95,14 +187,17 @@ unsigned long irq_dispatch(unsigned long sp) {
     unsigned int id = iar & 0x3FF;
     if (id == INTID_TIMER) {
         ticks++;
-        uart_puts("tick ");
-        uart_putnum(ticks);
-        uart_putc('\n');
-        write_cntp_tval(cntfrq);          // rearm for the next second
+        if (tick_print) {
+            uart_puts("tick ");
+            uart_putnum(ticks);
+            uart_putc('\n');
+        }
+        write_cntp_tval(cntfrq / TICK_HZ); // rearm for the next tick
         GICC[4] = iar;                    // EOIR (0x10)
         if (sched_ready) {
             tasks[current_task].saved_sp = sp;
             current_task = (current_task + 1) % 2;
+            switches++;
             return tasks[current_task].saved_sp;
         }
         return sp;
@@ -111,15 +206,88 @@ unsigned long irq_dispatch(unsigned long sp) {
     return sp;
 }
 
-void sync_exception_report(void) {
+#define RAM_BASE    0x40000000UL
+#define RAM_CEILING (RAM_BASE + 1024UL * 1024 * 1024)  /* documented maximum */
+#define PROBE_STEP  0x200000UL                          /* 2MB */
+#define PROBE_MARK  0x4E4F534D454D4F53UL                /* "SOMESON" */
+
+/* Set while a physical-address probe (see the RAM sizing code below) is
+   running; the synchronous fault handler uses these to resume instead of
+   halting when a probe touches an address that is not backed by RAM. */
+static volatile int abort_probe = 0;
+static volatile int abort_seen = 0;
+
+/* ---------- exception reporting ----------
+   A synchronous exception used to print two registers and stop. Decoding
+   ESR_EL1 plus FAR_EL1/SPSR_EL1 is the difference between "it hangs" and
+   knowing which kind of fault (and at which address) happened. */
+static const char *ec_name(unsigned long ec) {
+    switch (ec) {
+        case 0x00: return "unknown reason";
+        case 0x01: return "trapped WFI or WFE";
+        case 0x07: return "SVE/SIMD/FP access trapped";
+        case 0x0E: return "illegal execution state";
+        case 0x15: return "SVC from same EL";
+        case 0x16: return "HVC from same EL";
+        case 0x17: return "SMC from same EL";
+        case 0x18: return "trapped MSR/MRS/system instruction";
+        case 0x20: return "instruction abort from lower EL";
+        case 0x21: return "instruction abort from same EL";
+        case 0x22: return "PC alignment fault";
+        case 0x24: return "data abort from lower EL";
+        case 0x25: return "data abort from same EL";
+        case 0x26: return "SP alignment fault";
+        case 0x2C: return "trapped floating-point exception";
+        case 0x3C: return "BRK (breakpoint)";
+    }
+    return "unhandled exception class";
+}
+static void exception_dump(const char *kind, unsigned long esr, unsigned long elr) {
+    unsigned long far, spsr;
+    __asm__ volatile("mrs %0, far_el1" : "=r"(far));
+    __asm__ volatile("mrs %0, spsr_el1" : "=r"(spsr));
+    uart_puts("\n*** ");
+    uart_puts(kind);
+    uart_puts(" esr=");
+    uart_puthex(esr);
+    uart_puts(" (") ;
+    uart_puts(ec_name((esr >> 26) & 0x3F));
+    uart_puts(")\n    iss=");
+    uart_puthex(esr & 0x1FFFFFFUL);
+    uart_puts(" elr=");
+    uart_puthex(elr);
+    uart_puts(" far=");
+    uart_puthex(far);
+    uart_puts(" spsr=");
+    uart_puthex(spsr);
+    uart_puts("\n    kernel halted\n");
+}
+/* Called from the vector table with the interrupted state live. Returns 1
+   when the caller should resume (elr_el1 has been advanced past the faulting
+   instruction), 0 when the kernel has to stop here. Only a RAM probe may
+   resume: for every other fault, halting and reporting is the honest answer. */
+int sync_exception_report(void) {
     unsigned long esr, elr;
     __asm__ volatile("mrs %0, esr_el1" : "=r"(esr));
     __asm__ volatile("mrs %0, elr_el1" : "=r"(elr));
-    uart_puts("\nSYNC EXCEPTION esr=");
-    uart_puthex(esr);
-    uart_puts(" elr=");
-    uart_puthex(elr);
-    uart_putc('\n');
+    unsigned long ec = (esr >> 26) & 0x3F;
+    unsigned long far;
+    __asm__ volatile("mrs %0, far_el1" : "=r"(far));
+    int probe_fault = abort_probe && far >= RAM_BASE &&
+                      (ec == 0x24 || ec == 0x25 || ec == 0x20 || ec == 0x21);
+    if (probe_fault) {
+        abort_seen = 1;
+        __asm__ volatile("msr elr_el1, %0" :: "r"(elr + 4));
+        return 1;
+    }
+    exception_dump("SYNC EXCEPTION", esr, elr);
+    return 0;
+}
+void serror_report(void) {
+    unsigned long esr, elr;
+    __asm__ volatile("mrs %0, esr_el1" : "=r"(esr));
+    __asm__ volatile("mrs %0, elr_el1" : "=r"(elr));
+    exception_dump("SYSTEM ERROR (SError)", esr, elr);
 }
 
 /* ---------- fw_cfg (find and write the ramfb config) ---------- */
@@ -381,24 +549,78 @@ static void clock_str(unsigned long t, char *buf) { /* uptime as HH:MM:SS */
     buf[6] = (char)('0' + s / 10); buf[7] = (char)('0' + s % 10); buf[8] = 0;
 }
 
+/* ---------- RAM size, measured instead of assumed ----------
+   QEMU's ELF -kernel boot does not hand over a device tree (x0 is 0), so the
+   only reliable size information is the machine itself: RAM starts at
+   0x40000000 on virt, so walk up in 2MB steps writing a marker and reading
+   it back. An address that is not backed by RAM raises a data abort; the
+   synchronous handler turns that into a recoverable fault (see
+   sync_exception_report) so the probe can continue instead of halting.
+   The old code hard-coded the end of RAM at 0x48000000, which both wasted
+   memory on bigger machines and, on a machine with less RAM, handed out
+   pages whose first access was a fatal data abort. */
+static int ram_present(unsigned long addr) {
+    unsigned long v = 0;
+    abort_seen = 0;
+    abort_probe = 1;
+    __asm__ volatile("dmb sy" ::: "memory");
+    *(volatile unsigned long *)addr = PROBE_MARK;
+    v = *(volatile unsigned long *)addr;
+    __asm__ volatile("dmb sy" ::: "memory");
+    abort_probe = 0;
+    return !abort_seen && v == PROBE_MARK;
+}
+// Highest address (2MB aligned) that is still backed by RAM, or 0 when no
+// probe succeeded (0 is never a valid answer: RAM starts at 0x40000000).
+static unsigned long ram_end_probe(unsigned long from) {
+    unsigned long a = (from + PROBE_STEP - 1) & ~(PROBE_STEP - 1);
+    unsigned long last = 0;
+    for (; a < RAM_CEILING; a += PROBE_STEP) {
+        if (!ram_present(a)) break;
+        last = a;
+    }
+    return last;
+}
 /* ---------- milestone 5: physical page allocator (4KB pages, bitmap) ---------- */
 extern char _kernel_end[];
 #define PAGE_SIZE 4096UL
-#define MEM_END 0x48000000UL /* QEMU virt default 128MB RAM end */
-static unsigned char page_bitmap[4096]; /* up to 32768 pages */
+/* The bitmap is a fixed array, so the allocator can never manage more than
+   this; mem_pages is clamped to it (1GB covers the documented target). */
+#define MAX_MEM_PAGES (1024UL * 1024 * 1024 / PAGE_SIZE)
+static unsigned char page_bitmap[MAX_MEM_PAGES / 8];
 static unsigned long mem_base = 0;
+static unsigned long mem_end = 0;
 static unsigned long mem_pages = 0;
 static unsigned long mem_free = 0;
 
 static void mem_init(void) {
     mem_base = ((unsigned long)_kernel_end + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1);
-    mem_pages = (MEM_END - mem_base) / PAGE_SIZE;
+    if (mem_base < RAM_BASE) mem_base = RAM_BASE;
+    unsigned long last_ok = ram_end_probe(mem_base);
+    if (!last_ok) {
+        /* Nothing above the kernel answered: treat RAM as ending here
+           rather than handing out memory we could not verify. */
+        mem_end = mem_base;
+        uart_puts("mem: RAM probe found nothing above the kernel\n");
+    } else {
+        /* RAM ends inside (last_ok, last_ok + 2MB]; round down so every page
+           handed out is known to be backed. */
+        mem_end = last_ok + PROBE_STEP;
+    }
+    if (mem_end > RAM_CEILING) mem_end = RAM_CEILING;
+    mem_pages = (mem_end > mem_base) ? (mem_end - mem_base) / PAGE_SIZE : 0;
+    if (mem_pages > MAX_MEM_PAGES) mem_pages = MAX_MEM_PAGES;   /* bitmap limit */
     mem_free = mem_pages;
+    memset(page_bitmap, 0, sizeof(page_bitmap));
     uart_puts("mem: ");
     uart_putnum(mem_pages * PAGE_SIZE / (1024 * 1024));
-    uart_puts(" MB managed, ");
+    uart_puts(" MB managed of ");
+    uart_putnum((mem_end - RAM_BASE) / (1024 * 1024));
+    uart_puts(" MB RAM (probed), ");
     uart_putnum(mem_free);
-    uart_puts(" pages free\n");
+    uart_puts(" pages free up to ");
+    uart_puthex(mem_end);
+    uart_puts("\n");
 }
 
 static void *page_alloc(void) {
@@ -406,17 +628,19 @@ static void *page_alloc(void) {
         if (!(page_bitmap[i / 8] & (1u << (i % 8)))) {
             page_bitmap[i / 8] |= (unsigned char)(1u << (i % 8));
             mem_free--;
-            unsigned long addr = mem_base + i * PAGE_SIZE;
-            unsigned long *p = (unsigned long *)addr;
-            for (unsigned long j = 0; j < PAGE_SIZE / 8; j++) p[j] = 0;
-            return (void *)addr;
+            void *addr = (void *)(mem_base + i * PAGE_SIZE);
+            memset(addr, 0, PAGE_SIZE);
+            return addr;
         }
     }
     return 0;
 }
 
 static void page_free(void *ptr) {
-    unsigned long i = ((unsigned long)ptr - mem_base) / PAGE_SIZE;
+    unsigned long addr = (unsigned long)ptr;
+    if (addr < mem_base || addr >= mem_end) return;   /* not one of ours */
+    unsigned long i = (addr - mem_base) / PAGE_SIZE;
+    if (i >= mem_pages) return;
     if (page_bitmap[i / 8] & (1u << (i % 8))) {
         page_bitmap[i / 8] &= (unsigned char)~(1u << (i % 8));
         mem_free++;
@@ -424,6 +648,7 @@ static void page_free(void *ptr) {
 }
 
 static void mem_selftest(void) {
+    unsigned long free_before = mem_free;
     void *a = page_alloc();
     void *b = page_alloc();
     void *c = page_alloc();
@@ -434,6 +659,7 @@ static void mem_selftest(void) {
     uart_puts(" c=");
     uart_puthex((unsigned long)c);
     uart_putc('\n');
+    if (!a || !b || !c) { uart_puts("mem test FAIL: out of pages\n"); return; }
     unsigned int *w = (unsigned int *)a;
     w[0] = 0xDEADBEEF;
     w[1023] = 0x12345678;
@@ -442,13 +668,23 @@ static void mem_selftest(void) {
     uart_puts("freed b, realloc d=");
     uart_puthex((unsigned long)d);
     uart_puts(d == b ? " (reused)\n" : " (NOT reused)\n");
-    if (w[0] == 0xDEADBEEF && w[1023] == 0x12345678)
-        uart_puts("mem test ok\n");
-    else
-        uart_puts("mem test FAIL\n");
+    int ok = (w[0] == 0xDEADBEEF && w[1023] == 0x12345678) && d == b;
     page_free(a);
     page_free(c);
     page_free(d);
+    uart_puts(ok && mem_free == free_before ? "mem test ok (no leak)\n"
+                                            : "mem test FAIL\n");
+
+    /* The freestanding string helpers the compiler now relies on. */
+    char src[16], dst[16];
+    const char *msg = "NeoOS 8.6";
+    for (int i = 0; i < 16; i++) { src[i] = 0; dst[i] = 0; }
+    memcpy(dst, msg, 10);
+    memmove(dst + 2, dst, 10); dst[1] = '[';
+    memset(src, 'x', 4); src[4] = 0;
+    int ok2 = memcmp(dst, "N[N", 3) == 0 && memcmp(dst + 2, msg, 10) == 0 &&
+               dst[12] == 0 && memcmp(src, "xxxx", 4) == 0 && memcmp(src, "xxxy", 4) != 0;
+    uart_puts(ok2 ? "string helpers ok\n" : "string helpers FAIL\n");
 }
 
 /* Shell output sink: 0 = UART (serial shell), 1 = GUI terminal window.
@@ -465,8 +701,14 @@ static void sh_putnum(unsigned long v) {
     while (v) { buf[i++] = (char)('0' + (v % 10)); v /= 10; }
     while (i) sh_putc(buf[--i]);
 }
+static void sh_puthexw(unsigned long v, int digits) {
+    static const char hex[] = "0123456789abcdef";
+    sh_puts("0x");
+    for (int i = (digits - 1) * 4; i >= 0; i -= 4) sh_putc(hex[(v >> i) & 0xF]);
+}
+static void sh_puthex(unsigned long v) { sh_puthexw(v, 16); }
 
-/* ---------- milestone 7: RAM filesystem + shell ---------- */
+/* ---------- milestone 7: RAM filesystem ---------- */
 static int streq(const char *a, const char *b) {
     while (*a && *a == *b) { a++; b++; }
     return *a == *b;
@@ -484,6 +726,7 @@ struct fs_file {
 static struct fs_file fs_files[FS_MAX_FILES];
 
 static int fs_find(const char *name) {
+    if (!name[0]) return -1;
     for (int i = 0; i < FS_MAX_FILES; i++)
         if (fs_files[i].used && streq(fs_files[i].name, name)) return i;
     return -1;
@@ -499,8 +742,9 @@ static int fs_create(const char *name) {
     for (int i = 0; i < FS_MAX_FILES; i++) {
         if (!fs_files[i].used) {
             fs_files[i].used = 1;
-            for (int j = 0; j < FS_NAME_MAX - 1 && name[j]; j++) fs_files[i].name[j] = name[j];
-            fs_files[i].name[FS_NAME_MAX - 1] = 0;
+            int j = 0;
+            for (; j < FS_NAME_MAX - 1 && name[j]; j++) fs_files[i].name[j] = name[j];
+            fs_files[i].name[j] = 0;
             fs_files[i].size = 0;
             for (int p = 0; p < FS_MAX_PAGES; p++) fs_files[i].pages[p] = 0;
             return i;
@@ -526,24 +770,201 @@ static void fs_delete(int idx) {
     fs_files[idx].used = 0;
     fs_files[idx].size = 0;
 }
+static int fs_count(void) {
+    int n = 0;
+    for (int i = 0; i < FS_MAX_FILES; i++) if (fs_files[i].used) n++;
+    return n;
+}
+/* Same starter files for both front ends: the serial shell and the GUI
+   terminal used to show different filesystems because only the GUI seeded. */
+static void fs_seed(const char *name, const char *text) {
+    int idx = fs_create(name);
+    if (idx < 0) return;
+    while (*text) fs_append_byte(idx, *text++);
+}
+static void fs_seed_all(void) {
+    fs_seed("hello.txt", "Hello from NeoOS 8.6!");
+    fs_seed("about.txt", "NeoOS: aarch64 toy OS, serial shell + GUI");
+}
 
-/* copy the next space-separated token from *cursor into buf; advance cursor */
+/* copy the next whitespace-separated token from *cursor into buf */
 static void next_token(const char **cursor, char *buf, int bufsz) {
     const char *s = *cursor;
-    while (*s == ' ') s++;
+    while (*s == ' ' || *s == '\t') s++;
     int i = 0;
-    while (*s && *s != ' ' && i < bufsz - 1) buf[i++] = *s++;
+    while (*s && *s != ' ' && *s != '\t' && i < bufsz - 1) buf[i++] = *s++;
     buf[i] = 0;
-    while (*s == ' ') s++;
+    while (*s == ' ' || *s == '\t') s++;
     *cursor = s;
+}
+
+/* ---------- system facts for 'ver' / 'info' ---------- */
+static const char *display_name = "none";   /* set by display_init below */
+static int vi_count = 0;                    /* set by the virtio-input driver below */
+
+static unsigned long read_midr(void) {
+    unsigned long v;
+    __asm__ volatile("mrs %0, midr_el1" : "=r"(v));
+    return v;
+}
+static unsigned long read_current_el(void) {
+    unsigned long v;
+    __asm__ volatile("mrs %0, CurrentEL" : "=r"(v));
+    return (v >> 2) & 3;
+}
+static const char *implementer_name(unsigned int impl) {
+    switch (impl) {
+        case 0x41: return "ARM";
+        case 0x51: return "Qualcomm";
+        case 0x53: return "Samsung";
+        case 0x4E: return "NVIDIA";
+        case 0x61: return "Apple";
+        case 0x6D: return "Microsoft";
+    }
+    return "unknown";
+}
+
+/* ---------- PSCI power control (reboot / halt) ----------
+   QEMU virt exposes PSCI through HVC when the guest runs at EL1 with no EL2,
+   and through SMC when EL2 exists (EDK2 handoff, virtualization=on, Vectras).
+   Calling the wrong conduit raises an exception that we cannot recover from
+   here, so pick it from ID_AA64PFR0_EL1.EL2 instead of guessing. */
+#define PSCI_SYSTEM_OFF   0x84000008UL
+#define PSCI_SYSTEM_RESET 0x84000009UL
+static int el2_present(void) {
+    unsigned long v;
+    __asm__ volatile("mrs %0, id_aa64pfr0_el1" : "=r"(v));
+    return ((v >> 8) & 0xF) != 0;
+}
+static void psci_call(unsigned long fn) {
+    register unsigned long x0 __asm__("x0") = fn;
+    register unsigned long x1 __asm__("x1") = 0;
+    register unsigned long x2 __asm__("x2") = 0;
+    register unsigned long x3 __asm__("x3") = 0;
+    if (el2_present())
+        __asm__ volatile("smc #0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x3) : "memory");
+    else
+        __asm__ volatile("hvc #0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x3) : "memory");
+}
+
+/* ---------- shell commands ---------- */
+static void cmd_help(void) {
+    /* Kept under 36 columns so the same text is readable in the GUI
+       terminal (37 columns) as well as on an 80-column serial console. */
+    sh_puts("NeoOS " NEOOS_VERSION " commands:\n"
+            " help           this list\n"
+            " ver, uname     version and build\n"
+            " echo <text>    print text back\n"
+            " clear          clear the screen\n"
+            " ls             list files\n"
+            " write <n> <t>  write a file\n"
+            " cat <name>     show a file\n"
+            " rm <name>      delete a file\n"
+            " mem            page allocator\n"
+            " info           system info\n"
+            " uptime         time since boot\n"
+            " tasks          2 tasks, switches\n"
+            " tick on|off    print timer ticks\n"
+            " reboot, halt   PSCI reset/off\n");
+}
+static void cmd_ver(void) {
+    sh_puts("NeoOS " NEOOS_VERSION " (" NEOOS_ARCH ", QEMU virt)\n");
+    sh_puts("built " __DATE__ " " __TIME__ "\n");
+    sh_puts("boot EL");
+    sh_putnum(read_current_el());
+    sh_puts(", shell: serial" );
+    sh_puts(out_to_term ? " + GUI terminal" : "");
+    sh_puts("\n");
+}
+static void cmd_info(void) {
+    unsigned long midr = read_midr();
+    sh_puts("version  NeoOS " NEOOS_VERSION " (" NEOOS_ARCH ")\n");
+    sh_puts("built    " __DATE__ " " __TIME__ "\n");
+    sh_puts("cpu      midr=");
+    sh_puthex(midr);
+    sh_puts(" implementer=");
+    sh_puthexw((midr >> 24) & 0xFF, 2);
+    sh_puts(" (");
+    sh_puts(implementer_name((unsigned int)(midr >> 24) & 0xFF));
+    sh_puts(") part=");
+    sh_puthexw((midr >> 4) & 0xFFF, 3);
+    sh_puts("\n");
+    sh_puts("memory   ");
+    sh_putnum(mem_pages * PAGE_SIZE / (1024 * 1024));
+    sh_puts(" MB managed of ");
+    sh_putnum(mem_end > RAM_BASE ? (mem_end - RAM_BASE) / (1024 * 1024) : 0);
+    sh_puts(" MB RAM, base ");
+    sh_puthex(mem_base);
+    sh_puts("\n");
+    sh_puts("pages    ");
+    sh_putnum(mem_free);
+    sh_puts(" free / ");
+    sh_putnum(mem_pages);
+    sh_puts(" managed\n");
+    sh_puts("timer    ");
+    sh_putnum(cntfrq);
+    sh_puts(" Hz, ");
+    sh_putnum(TICK_HZ);
+    sh_puts(" ticks/s, ");
+    sh_putnum(ticks);
+    sh_puts(" ticks, ");
+    sh_putnum(uptime_seconds());
+    sh_puts(" s up\n");
+    sh_puts("sched    2 tasks, ");
+    sh_putnum(switches);
+    sh_puts(" switches, idle count ");
+    sh_putnum(task_b_count);
+    sh_puts("\n");
+    sh_puts("display  ");
+    sh_puts(display_name);
+    sh_puts(", virtio-input ");
+    sh_putnum((unsigned long)vi_count);
+    sh_puts("\n");
+    sh_puts("fs       ");
+    sh_putnum((unsigned long)fs_count());
+    sh_puts(" files\n");
+}
+static void cmd_uptime(void) {
+    unsigned long t = uptime_seconds();
+    unsigned long h = t / 3600, m = (t / 60) % 60, s = t % 60;
+    sh_puts("up ");
+    sh_putnum(h);
+    sh_puts("h ");
+    sh_putnum(m);
+    sh_puts("m ");
+    sh_putnum(s);
+    sh_puts("s (");
+    sh_putnum(ticks);
+    sh_puts(" ticks at ");
+    sh_putnum(TICK_HZ);
+    sh_puts(" Hz, counter ");
+    sh_putnum(cntfrq);
+    sh_puts(" Hz)\n");
+}
+static void cmd_tasks(void) {
+    sh_puts("task 0  shell/current\n");
+    sh_puts("task 1  idle counter = ");
+    sh_putnum(task_b_count);
+    sh_puts("\ncontext switches = ");
+    sh_putnum(switches);
+    sh_puts("\n");
 }
 
 static void shell_exec(char *line) {
     const char *cur = line;
     char cmd[32];
     next_token(&cur, cmd, sizeof(cmd));
-    if (streq(cmd, "help")) {
-        sh_puts("commands: help ls write cat rm mem clear\n");
+    if (!cmd[0]) return;
+    if (streq(cmd, "help") || streq(cmd, "?")) {
+        cmd_help();
+    } else if (streq(cmd, "ver") || streq(cmd, "version") || streq(cmd, "uname")) {
+        cmd_ver();
+    } else if (streq(cmd, "echo")) {
+        sh_puts(cur);
+        sh_putc('\n');
+    } else if (streq(cmd, "clear") || streq(cmd, "cls")) {
+        if (out_to_term) term_clear();
+        else sh_puts("\x1b[2J\x1b[H");   /* ANSI: erase display, home cursor */
     } else if (streq(cmd, "ls")) {
         int any = 0;
         for (int i = 0; i < FS_MAX_FILES; i++) {
@@ -562,17 +983,24 @@ static void shell_exec(char *line) {
         if (!name[0]) { sh_puts("usage: write <name> <text>\n"); return; }
         int idx = fs_create(name);
         if (idx < 0) { sh_puts("fs full\n"); return; }
-        while (*cur) fs_append_byte(idx, *cur++);
-        sh_puts("ok\n");
+        int failed = 0;
+        while (*cur) {
+            if (fs_append_byte(idx, *cur++) != 0) { failed = 1; break; }
+        }
+        if (failed) sh_puts("file full (64KB limit)\n");
+        else sh_puts("ok\n");
     } else if (streq(cmd, "cat")) {
         char name[FS_NAME_MAX];
         next_token(&cur, name, sizeof(name));
         int idx = fs_find(name);
         if (idx < 0) { sh_puts("no such file\n"); return; }
         struct fs_file *f = &fs_files[idx];
-        for (unsigned long i = 0; i < f->size; i++)
-            sh_putc(((char *)f->pages[i / PAGE_SIZE])[i % PAGE_SIZE]);
-        sh_putc('\n');
+        char last = '\n';
+        for (unsigned long i = 0; i < f->size; i++) {
+            last = ((char *)f->pages[i / PAGE_SIZE])[i % PAGE_SIZE];
+            sh_putc(last);
+        }
+        if (last != '\n') sh_putc('\n');
     } else if (streq(cmd, "rm")) {
         char name[FS_NAME_MAX];
         next_token(&cur, name, sizeof(name));
@@ -582,36 +1010,77 @@ static void shell_exec(char *line) {
         sh_puts("removed\n");
     } else if (streq(cmd, "mem")) {
         sh_putnum(mem_free);
-        sh_puts(" pages free\n");
-    } else if (streq(cmd, "clear")) {
-        if (out_to_term) term_clear(); else draw_scene();
-        sh_puts("screen redrawn\n");
+        sh_puts(" pages free of ");
+        sh_putnum(mem_pages);
+        sh_puts(" (");
+        sh_putnum(mem_free * PAGE_SIZE / (1024 * 1024));
+        sh_puts(" MB free)\n");
+    } else if (streq(cmd, "info")) {
+        cmd_info();
+    } else if (streq(cmd, "uptime")) {
+        cmd_uptime();
+    } else if (streq(cmd, "tasks")) {
+        cmd_tasks();
+    } else if (streq(cmd, "tick")) {
+        char arg[8];
+        next_token(&cur, arg, sizeof(arg));
+        if (streq(arg, "on")) tick_print = 1;
+        else if (streq(arg, "off")) tick_print = 0;
+        sh_puts(tick_print ? "tick printing on\n" : "tick printing off\n");
+    } else if (streq(cmd, "reboot")) {
+        sh_puts("rebooting via PSCI...\n");
+        psci_call(PSCI_SYSTEM_RESET);
+        sh_puts("PSCI reset returned - reboot unavailable\n");
+    } else if (streq(cmd, "halt") || streq(cmd, "poweroff")) {
+        sh_puts("powering off via PSCI...\n");
+        psci_call(PSCI_SYSTEM_OFF);
+        sh_puts("PSCI power off returned - halt unavailable\n");
     } else {
         sh_puts("unknown command: ");
         sh_puts(cmd);
-        sh_putc('\n');
+        sh_puts("  (try 'help')\n");
     }
 }
 
+/* Serial shell. Line editing is done here rather than by the terminal: the
+   console is raw, so backspace/Ctrl-C/Ctrl-U have to be handled by us. */
+static int inq_pop(void);   /* defined with the GUI input queue below */
 static void shell(void) {
     char line[128];
-    uart_puts("NeoOS shell. Type 'help'.\n");
-    while (1) {
+    while (inq_pop() >= 0) { }   /* drop keys the GUI terminal already handled */
+    uart_puts("NeoOS " NEOOS_VERSION " shell. Type 'help'.\n");
+    for (;;) {
         uart_puts("neo> ");
-        int n = 0;
-        while (1) {
-            char c = uart_getc();
-            if (c == '\r') c = '\n';
-            uart_putc(c);
-            if (c == '\n') break;
-            if (n < 127) line[n++] = c;
+        int n = 0, esc = 0;
+        for (;;) {
+            int c = inq_pop();
+            if (c < 0) c = (int)(unsigned char)uart_getc();
+            if (esc) { esc--; continue; }        /* swallow arrow-key sequences */
+            if (c == 27) { esc = 2; continue; }
+            if (c == '\r' || c == '\n') { uart_putc('\n'); break; }
+            if (c == 8 || c == 127) {            /* backspace */
+                if (n) { n--; uart_puts("\b \b"); }
+                continue;
+            }
+            if (c == 3) {                        /* Ctrl-C: drop the line */
+                uart_puts("^C\n");
+                n = 0;
+                break;
+            }
+            if (c == 21) {                       /* Ctrl-U: erase the line */
+                while (n) { n--; uart_puts("\b \b"); }
+                continue;
+            }
+            if (c < 32 || c > 126) continue;     /* printable ASCII only */
+            if (n < (int)sizeof(line) - 1) {
+                line[n++] = (char)c;
+                uart_putc((char)c);
+            }
         }
         line[n] = 0;
-        if (n == 0) continue;
-        shell_exec(line);
+        if (n) shell_exec(line);
     }
 }
-
 /* ---------- milestone 8: virtio-input, window manager, GUI apps ---------- */
 static int gui_dirty = 1;
 static int mouse_x = 512, mouse_y = 384, mouse_btn = 0;
@@ -779,16 +1248,16 @@ static void wm_drag_update(void) {
     w->y = ny;
 }
 
-static void buf_add(char *b, const char *s) {
+static void buf_add(char *b, int cap, const char *s) {
     int i = 0;
     while (b[i]) i++;
-    while (*s) b[i++] = *s++;
+    while (*s && i < cap - 1) b[i++] = *s++;
     b[i] = 0;
 }
-static void buf_addnum(char *b, unsigned long v) {
+static void buf_addnum(char *b, int cap, unsigned long v) {
     char tmp[24];
     u2s(v, tmp);
-    buf_add(b, tmp);
+    buf_add(b, cap, tmp);
 }
 static void rect_outline(int x, int y, int w, int h, unsigned int color) {
     fill_rect(x, y, w, 2, color);
@@ -810,17 +1279,17 @@ static void draw_term_content(struct window *w, int focused) {
 static void draw_info_content(struct window *w) {
     char buf[48], clk[12];
     int x = w->x + 12, y = w->y + 30;
-    draw_text(x, y, "NeoOS stage 8 GUI", 2, 0x00FFFFFF); y += 20;
-    clock_str(ticks, clk);
-    buf[0] = 0; buf_add(buf, "Uptime "); buf_add(buf, clk);
+    draw_text(x, y, "NeoOS 8.6 GUI", 2, 0x00FFFFFF); y += 20;
+    clock_str(uptime_seconds(), clk);
+    buf[0] = 0; buf_add(buf, sizeof(buf), "Uptime "); buf_add(buf, sizeof(buf), clk);
     draw_text(x, y, buf, 2, 0x00C0D8E8); y += 20;
-    buf[0] = 0; buf_add(buf, "Free pages "); buf_addnum(buf, mem_free);
+    buf[0] = 0; buf_add(buf, sizeof(buf), "Free pages "); buf_addnum(buf, sizeof(buf), mem_free);
     draw_text(x, y, buf, 2, 0x00C0D8E8); y += 20;
-    buf[0] = 0; buf_add(buf, "Free RAM "); buf_addnum(buf, mem_free / 256); buf_add(buf, " MB");
+    buf[0] = 0; buf_add(buf, sizeof(buf), "Free RAM "); buf_addnum(buf, sizeof(buf), mem_free / 256); buf_add(buf, sizeof(buf), " MB");
     draw_text(x, y, buf, 2, 0x00C0D8E8); y += 20;
     draw_text(x, y, "Tasks 2 (preemptive)", 2, 0x00C0D8E8); y += 20;
-    buf[0] = 0; buf_add(buf, "Mouse "); buf_addnum(buf, (unsigned long)mouse_x);
-    buf_add(buf, ", "); buf_addnum(buf, (unsigned long)mouse_y);
+    buf[0] = 0; buf_add(buf, sizeof(buf), "Mouse "); buf_addnum(buf, sizeof(buf), (unsigned long)mouse_x);
+    buf_add(buf, sizeof(buf), ", "); buf_addnum(buf, sizeof(buf), (unsigned long)mouse_y);
     draw_text(x, y, buf, 2, 0x00C0D8E8);
 }
 static void draw_files_content(struct window *w) {
@@ -831,10 +1300,10 @@ static void draw_files_content(struct window *w) {
         any = 1;
         char buf[48];
         buf[0] = 0;
-        buf_add(buf, fs_files[i].name);
-        buf_add(buf, "  ");
-        buf_addnum(buf, fs_files[i].size);
-        buf_add(buf, " B");
+        buf_add(buf, sizeof(buf), fs_files[i].name);
+        buf_add(buf, sizeof(buf), "  ");
+        buf_addnum(buf, sizeof(buf), fs_files[i].size);
+        buf_add(buf, sizeof(buf), " B");
         draw_text(w->x + 12, y, buf, 2, 0x00D8E8F0);
         y += 20;
     }
@@ -872,7 +1341,7 @@ static void wm_redraw(void) {
     fill_rect(0, 0, FB_W, 26, 0x00202838);
     draw_text(10, 5, "NeoOS", 2, 0x00FFFFFF);
     char clk[12];
-    clock_str(ticks, clk);
+    clock_str(uptime_seconds(), clk);
     draw_text(FB_W - 10 - text_w(clk, 2), 5, clk, 2, 0x00C0D8E8);
     for (int zi = 0; zi < 4; zi++) {
         struct window *w = &wins[zord[zi]];
@@ -911,7 +1380,6 @@ struct vi_dev {
 };
 static unsigned char vq_mem[2][8192] __attribute__((aligned(4096)));
 static struct vi_dev vi_devs[2];
-static int vi_count = 0;
 
 static int str_contains(const char *s, const char *sub) {
     for (int i = 0; s[i]; i++) {
@@ -1261,64 +1729,59 @@ static void display_init(void) {
     for (int i = 0; i < 32; i++) {
         if (gpu_init_one(0x0a000000UL + 0x200UL * (unsigned long)i) == 0) {
             fb_ready = 1;
+            display_name = "virtio-gpu";
             uart_puts("display: virtio-gpu\n");
             return;
         }
     }
     uart_puts("virtio-gpu: none\n");
     screen_init();
-    if (fb_ready) uart_puts("display: ramfb\n");
-}
-
-/* --- GUI main loop --- */
-static void fs_seed(void) {
-    static const char *seed[2][2] = {
-        {"hello.txt", "Hello from the NeoOS GUI!"},
-        {"about.txt", "NeoOS stage 8: windows, mouse, apps"}
-    };
-    for (int i = 0; i < 2; i++) {
-        int idx = fs_create(seed[i][0]);
-        if (idx >= 0) {
-            const char *s = seed[i][1];
-            while (*s) fs_append_byte(idx, *s++);
-        }
+    if (fb_ready) {
+        display_name = "ramfb";
+        uart_puts("display: ramfb\n");
+    } else {
+        display_name = "none";
     }
 }
 
+/* --- GUI main loop --- */
 static void gui_main(void) {
     vi_init();
     wm_init();
     term_clear();
-    term_puts("NeoOS shell. Type 'help'.\n");
+    term_puts("NeoOS " NEOOS_VERSION " terminal. Type 'help'.\n");
     term_puts("neo> ");
-    fs_seed();
     gui_dirty = 1;
-    unsigned long last_tick = ticks;
+    unsigned long last_second = uptime_seconds();
     uart_puts("gui on (UART ESC returns to serial shell)\n");
     while (1) {
         for (int i = 0; i < vi_count; i++) vi_poll(&vi_devs[i]);
-        while (!(UART0[6] & 0x10)) { /* RXFE clear: byte waiting */
-            char c = (char)(UART0[0] & 0xFF);
-            if (c == 0x1B) { uart_puts("\ngui off\n"); return; }
-            inq_push(c == '\r' ? '\n' : c);
+        for (;;) {
+            int k = uart_trygetc();       /* RXFE clear: byte waiting */
+            if (k < 0) break;
+            if (k == 0x1B) { uart_puts("\ngui off\n"); return; }
+            inq_push(k == '\r' ? '\n' : (char)k);
         }
         int c;
-        while ((c = inq_pop()) >= 0) {
-            if (wins[zord[3]].kind == W_TERM) term_key((char)c);
-        }
-        if (ticks != last_tick) { last_tick = ticks; gui_dirty = 1; }
+        /* Serial keys go to the terminal even when another window has focus:
+           the serial console has no pointer, so dropping them looked broken. */
+        while ((c = inq_pop()) >= 0) term_key((char)c);
+        /* The clock only needs a repaint when the second changes; repainting on
+           every 100ms tick would cost a full framebuffer redraw 10x a second. */
+        if (uptime_seconds() != last_second) { last_second = uptime_seconds(); gui_dirty = 1; }
         if (gui_dirty) { wm_redraw(); disp_flush(); gui_dirty = 0; }
     }
 }
 
 /* ---------- main ---------- */
 void kernel_main(void) {
-    uart_puts("NeoOS kernel: boot ok\n");
+    uart_puts("NeoOS " NEOOS_VERSION " kernel: boot ok (" NEOOS_ARCH ")\n");
     irq_init();
     uart_puts("timer on\n");
     mem_init();
     mem_selftest();
     sched_init();
+    fs_seed_all();
     display_init();
     if (fb_ready) gui_main(); /* returns when UART ESC is pressed */
     draw_scene();

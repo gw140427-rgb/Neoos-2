@@ -59,11 +59,20 @@ _start:
     // tables active (EDK2 does); never trust them.
     mrs x0, sctlr_el1
     bic x0, x0, #1              // M:  MMU off
+    bic x0, x0, #(1 << 1)       // A:  no alignment-check surprises
     bic x0, x0, #(1 << 2)       // C:  data cache off
     bic x0, x0, #(1 << 12)      // I:  instruction cache off
     msr sctlr_el1, x0
     tlbi vmalle1
     dsb sy
+    isb
+
+    // Enable FP/SIMD at EL1 (CPACR_EL1.FPEN = 0b11). The kernel is built
+    // with -mgeneral-regs-only, but firmware may leave FPEN clear and any
+    // FP/SIMD instruction (a compiler-rt helper, a future inline asm)
+    // would otherwise trap with ESR_EL1.EC = 0x07 on the first touch.
+    mov x0, #(3 << 20)
+    msr cpacr_el1, x0
     isb
 
     // Install our exception vectors now (kernel_main installs the same
@@ -77,6 +86,19 @@ _start:
     adrp x0, _stack_top
     add x0, x0, :lo12:_stack_top
     mov sp, x0
+
+    // Clear .bss. QEMU zero-fills guest RAM, but a UEFI handoff does not
+    // guarantee it, and the kernel keeps its page bitmap and framebuffer
+    // there -- do not inherit firmware garbage.
+    adrp x1, __bss_start
+    add x1, x1, :lo12:__bss_start
+    adrp x2, __bss_end
+    add x2, x2, :lo12:__bss_end
+1:  cmp x1, x2
+    b.hs 2f
+    str xzr, [x1], #8
+    b 1b
+2:
     bl kernel_main
 hang:
     wfe
