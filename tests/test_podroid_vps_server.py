@@ -1,4 +1,5 @@
 """Tests for the Podroid VPS panel: slots, isolation flags, TTL and the terminal."""
+import contextlib
 import http.client
 import json
 import os
@@ -32,6 +33,53 @@ def row(
     labels="neoos.managed=guest,neoos.expires_at=2000000000",
 ):
     return [cid, name, state, image, "2 minutes ago", "Up 2 minutes", ports, labels]
+
+
+class FakeTermProc:
+    """Stands in for the persistent `docker exec -i <guest> sh` process.
+
+    TermSession writes the command plus a sentinel printf to stdin and
+    reads merged stdout/stderr from a pipe, so the fake answers each
+    write with the canned output followed by the sentinel and exit code.
+    """
+
+    def __init__(self, fake):
+        self.fake = fake
+        self._read_fd, self._write_fd = os.pipe()
+        self.stdout = os.fdopen(self._read_fd, "rb", buffering=0)
+        self.stdin = self
+        self._dead = False
+
+    def write(self, data):
+        text = data.decode("utf-8", "replace")
+        match = re.search(r"(__NEOOS_END_\d+__:)", text)
+        marker = match.group(1) if match else "__NEOOS_END_1__:"
+        error = self.fake.exec_error
+        if isinstance(error, subprocess.TimeoutExpired):
+            os.write(self._write_fd, (error.output or "").encode())
+            return len(data)
+        if isinstance(error, subprocess.CalledProcessError):
+            out = (error.output or "") + (error.stderr or "")
+            code = error.returncode
+        else:
+            out = self.fake.exec_out + self.fake.exec_err
+            code = self.fake.exec_code
+        os.write(self._write_fd, (out + "\n" + marker + str(code) + "\n").encode())
+        return len(data)
+
+    def flush(self):
+        pass
+
+    def poll(self):
+        return 0 if self._dead else None
+
+    def kill(self):
+        if not self._dead:
+            self._dead = True
+            try:
+                os.close(self._write_fd)
+            except OSError:
+                pass
 
 
 class FakeDocker:
@@ -108,6 +156,12 @@ class FakeDocker:
             return done(cmd, self.exec_out, self.exec_err, self.exec_code)
         raise AssertionError("unexpected docker verb: %s" % verb)
 
+    def popen(self, cmd, **kwargs):
+        if cmd[:2] != ["docker", "exec"]:
+            raise AssertionError("unexpected Popen: %s" % (cmd,))
+        self.calls.append(list(cmd))
+        return FakeTermProc(self)
+
 
 class PodroidPanelTests(unittest.TestCase):
     @classmethod
@@ -137,16 +191,28 @@ class PodroidPanelTests(unittest.TestCase):
         conn.close()
         return result
 
+    @contextlib.contextmanager
     def panel(self, fake, token=TOKEN, max_containers=4):
-        return mock.patch.multiple(
+        # Persistent terminal sessions are keyed by guest name; clear them
+        # so one test's fake shell never answers another test's command.
+        with podroid_vps_server._term_sessions_lock:
+            sessions = list(podroid_vps_server._term_sessions.values())
+            podroid_vps_server._term_sessions.clear()
+        for session in sessions:
+            session.close()
+        with mock.patch.multiple(
             podroid_vps_server,
             TOKEN=token,
             MAX_CONTAINERS=max_containers,
-            subprocess=mock.Mock(run=fake, SubprocessError=subprocess.SubprocessError,
+            TERM_TIMEOUT=0.5,
+            subprocess=mock.Mock(run=fake, Popen=fake.popen,
+                                 PIPE=subprocess.PIPE, STDOUT=subprocess.STDOUT,
+                                 SubprocessError=subprocess.SubprocessError,
                                  CompletedProcess=subprocess.CompletedProcess,
                                  CalledProcessError=subprocess.CalledProcessError,
                                  TimeoutExpired=subprocess.TimeoutExpired),
-        )
+        ):
+            yield
 
     def authed(self, method="GET", path="/api/instances", body=None, headers=None):
         merged = dict(headers or {})
@@ -753,7 +819,7 @@ class PodroidPanelTests(unittest.TestCase):
         self.assertEqual(payload["exit_code"], 0)
         self.assertEqual(payload["stderr"], "")
         exec_call = [call for call in fake.calls if call[1] == "exec"][0]
-        self.assertEqual(exec_call, ["docker", "exec", "guest-one", "sh", "-c", "uname -a"])
+        self.assertEqual(exec_call, ["docker", "exec", "-i", "guest-one", "sh"])
 
     def test_exec_reports_a_non_zero_exit(self):
         error = subprocess.CalledProcessError(127, "docker", output="", stderr="sh: nope: not found\n")
@@ -765,7 +831,8 @@ class PodroidPanelTests(unittest.TestCase):
         payload = json.loads(body)
         self.assertEqual(status, 200)
         self.assertEqual(payload["exit_code"], 127)
-        self.assertIn("not found", payload["stderr"])
+        self.assertIn("not found", payload["stdout"])  # persistent shell merges stderr
+        self.assertEqual(payload["stderr"], "")
 
     def test_exec_timeout_is_a_504(self):
         error = subprocess.TimeoutExpired("docker", 10, output="partial\n")

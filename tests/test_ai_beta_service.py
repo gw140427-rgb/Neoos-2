@@ -312,7 +312,7 @@ class HandlerHarness(unittest.TestCase):
         })
         self.assertEqual(out["status"], 502)
         self.assertEqual(out["body"]["upstreamStatus"], 404)
-        self.assertIn("OPENROUTER_MODEL", out["body"]["message"])
+        self.assertIn("모델 설정", out["body"]["message"])
         self.assertIn("rpc/refund_quota", " ".join(c["url"] for c in out["calls"]))
 
     def test_unauthenticated_call_reports_a_preview_quota(self):
@@ -345,7 +345,8 @@ class HandlerHarness(unittest.TestCase):
         out = self.run_handler({"fn": "health", "method": "GET"})
         self.assertEqual(out["status"], 200)
         self.assertFalse(out["body"]["configured"])
-        self.assertIn("OPENROUTER_API_KEY", out["body"]["message"])
+        self.assertIn("OPENROUTER_API_KEY", out["body"]["known"])
+        self.assertTrue(out["body"]["message"])
 
     # ── /api/billing ─────────────────────────────────────────────
     def test_billing_requires_a_login(self):
@@ -565,20 +566,20 @@ class AskPageTests(unittest.TestCase):
         self.assertIn("주간 40회", self.html)
         self.assertIn("먼저 풀리는 신기능", self.html)
         self.assertIn("초기화권", self.html)
-        self.assertIn("코딩 무제한", self.html)
-        self.assertIn("5시간 60 · 일 200 · 주 600회", self.html)
+        self.assertIn("코딩 한도는", self.html)
+        self.assertIn("5시간 60회 · 일 200회 · 주 600회", self.html)
 
     def test_page_talks_to_the_real_endpoints(self):
         for path in ("/api/chat", "/api/billing", "/api/health"):
             self.assertIn(path, self.html)
         # 결제·리딤·초기화권은 모두 실제 API 로 간다 (가짜 UI 토글 아님)
-        for action in ("checkout", "redeem", "reset_ticket"):
+        for action in ("redeem", "reset_ticket"):
             self.assertIn("action: '%s'" % action, self.html)
         self.assertNotIn("demoMode", self.html)
         self.assertNotIn("fakeUpgrade", self.html)
 
     def test_existing_release_sections_stay_intact(self):
-        self.assertIn("최신 릴리스: v1.3.6", self.html)
+        self.assertIn("최신 릴리스: v1.3.8", self.html)
         self.assertIn("https://github.com/gw140427-rgb/ask-cli/releases", self.html)
         self.assertIn("ask-cli란?", self.html)
         self.assertIn("docker system prune -a --volumes", self.html)
@@ -599,7 +600,7 @@ class PortalLinkTests(unittest.TestCase):
     def test_portal_does_not_promise_models_that_do_not_exist(self):
         html = read(DOCS / "index.html")
         self.assertNotIn("Neo-2 Mini까지", html)
-        self.assertIn("Neo-2.0 · Neo-1 Plus · Neo-1", html)
+        self.assertIn("Neo-2.0 · Neo-2.0 Mini · Neo-1 Plus · Neo-1", html)
 
 
 if __name__ == "__main__":

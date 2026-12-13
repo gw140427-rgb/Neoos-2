@@ -121,7 +121,8 @@ async function requireUser(req, res) {
 function notConfigured(res) {
   return json(res, 503, {
     error: 'billing_not_configured',
-    message: '플랜 저장소가 아직 연결되지 않았어. 운영자가 연결하면 리딤 코드로 업그레이드할 수 있어.'
+    message: '플랜 저장소가 아직 연결되지 않았어. 운영자가 연결하면 리딤 코드로 업그레이드할 수 있어.',
+    missing: ['SUPABASE_SERVICE_ROLE_KEY']
   });
 }
 
@@ -188,6 +189,7 @@ async function handleCheckout(req, res, user, config) {
     return json(res, 503, {
       error: 'billing_pending',
       message: '카드 결제는 아직 연결되지 않았어. 지금은 리딤 코드로 열 수 있어.',
+      missing: ['PAYMENT_CHECKOUT_URL'],
       redeem: redeemSourceLabel(config)
     });
   }

@@ -69,6 +69,7 @@ export default async function handler(req, res) {
     configured: status.configured,
     provider: status.provider,
     model: status.model,
+    known: status.known,
     defaults: DEFAULT_MODELS,
     quota_engine: db.ready ? 'supabase' : 'preview',
     limits: limits(),
