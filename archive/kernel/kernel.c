@@ -216,6 +216,11 @@ unsigned long irq_dispatch(unsigned long sp) {
    halting when a probe touches an address that is not backed by RAM. */
 static volatile int abort_probe = 0;
 static volatile int abort_seen = 0;
+/* Same idea for the PSCI conduit probe (see psci_call): set while an SMC
+   is being tried, so the handler can resume past it when SMC is UNDEF
+   (no EL3 firmware) instead of halting. */
+static volatile int psci_smc_probe = 0;
+static volatile int psci_smc_undef = 0;
 
 /* ---------- exception reporting ----------
    A synchronous exception used to print two registers and stop. Decoding
@@ -277,6 +282,13 @@ int sync_exception_report(void) {
                       (ec == 0x24 || ec == 0x25 || ec == 0x20 || ec == 0x21);
     if (probe_fault) {
         abort_seen = 1;
+        __asm__ volatile("msr elr_el1, %0" :: "r"(elr + 4));
+        return 1;
+    }
+    /* SMC with no EL3 behind it is UNDEF (EC 0x00) taken at EL1, which
+       is recoverable; that is what makes trying SMC before HVC safe. */
+    if (psci_smc_probe && ec == 0x00) {
+        psci_smc_undef = 1;
         __asm__ volatile("msr elr_el1, %0" :: "r"(elr + 4));
         return 1;
     }
@@ -603,9 +615,15 @@ static void mem_init(void) {
         mem_end = mem_base;
         uart_puts("mem: RAM probe found nothing above the kernel\n");
     } else {
-        /* RAM ends inside (last_ok, last_ok + 2MB]; round down so every page
-           handed out is known to be backed. */
-        mem_end = last_ok + PROBE_STEP;
+        /* RAM ends inside (last_ok, last_ok + 2MB]. Taking last_ok + 2MB
+           would round UP past the real end whenever RAM is not a whole
+           multiple of 2MB, handing out pages whose first access aborts.
+           Refine at page granularity instead: mem_end is the first page
+           that did not answer, so every page below it is known backed. */
+        mem_end = last_ok + PAGE_SIZE;
+        while (mem_end < last_ok + PROBE_STEP && mem_end < RAM_CEILING &&
+               ram_present(mem_end))
+            mem_end += PAGE_SIZE;
     }
     if (mem_end > RAM_CEILING) mem_end = RAM_CEILING;
     mem_pages = (mem_end > mem_base) ? (mem_end - mem_base) / PAGE_SIZE : 0;
@@ -825,26 +843,34 @@ static const char *implementer_name(unsigned int impl) {
 }
 
 /* ---------- PSCI power control (reboot / halt) ----------
-   QEMU virt exposes PSCI through HVC when the guest runs at EL1 with no EL2,
-   and through SMC when EL2 exists (EDK2 handoff, virtualization=on, Vectras).
-   Calling the wrong conduit raises an exception that we cannot recover from
-   here, so pick it from ID_AA64PFR0_EL1.EL2 instead of guessing. */
+   The conduit is HVC when PSCI sits in a vacant EL2 (QEMU virt default)
+   and SMC when EL2/EL3 firmware is really there (virtualization=on,
+   EDK2 handoff, Vectras). ID_AA64PFR0_EL1.EL2 cannot tell these apart:
+   hypervisors mask that field both ways (it can read 0 while running
+   under EL2, or nonzero with no EL2 exposed to the guest), so picking
+   from it guesses wrong on exactly the machines that differ.
+
+   Order is what makes this safe instead. SMC first: with no EL3 behind
+   it, SMC is UNDEF taken at EL1 and the sync handler resumes past it
+   (psci_smc_probe), and firmware that answers but refuses returns an
+   error in x0. Either way we then try HVC. The reverse order is not
+   safe: HVC with a real EL2 above traps into EL2 vectors we do not
+   own, and there is no coming back from that. SYSTEM_OFF/RESET never
+   return on success, so reaching the HVC means SMC did not work. */
 #define PSCI_SYSTEM_OFF   0x84000008UL
 #define PSCI_SYSTEM_RESET 0x84000009UL
-static int el2_present(void) {
-    unsigned long v;
-    __asm__ volatile("mrs %0, id_aa64pfr0_el1" : "=r"(v));
-    return ((v >> 8) & 0xF) != 0;
-}
 static void psci_call(unsigned long fn) {
     register unsigned long x0 __asm__("x0") = fn;
     register unsigned long x1 __asm__("x1") = 0;
     register unsigned long x2 __asm__("x2") = 0;
     register unsigned long x3 __asm__("x3") = 0;
-    if (el2_present())
-        __asm__ volatile("smc #0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x3) : "memory");
-    else
-        __asm__ volatile("hvc #0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x3) : "memory");
+    psci_smc_undef = 0;
+    psci_smc_probe = 1;
+    __asm__ volatile("smc #0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x3) : "memory");
+    psci_smc_probe = 0;
+    /* SMC returned or was UNDEF: no EL3 PSCI, so the conduit is HVC. */
+    x0 = fn; x1 = 0; x2 = 0; x3 = 0;
+    __asm__ volatile("hvc #0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x3) : "memory");
 }
 
 /* ---------- shell commands ---------- */
