@@ -956,12 +956,15 @@ function renderDeployState(){
   const btn=$('deploy-btn');
   const used=guestCount();
   const full=used>=slotCapacity.max;
-  btn.textContent=full?'🚫 무료 서버 '+slotCapacity.max+'대를 다 썼어요 · 하나 정리해 주세요':'⚡ 새 가상 서버 만들기';
-  btn.disabled=full;
+  const lost=engine.mode==='api'&&engine.lost;
+  btn.textContent=lost?'⏳ 서버 연결 확인 중…':(full?'🚫 무료 서버 '+slotCapacity.max+'대를 다 썼어요 · 하나 정리해 주세요':'⚡ 새 가상 서버 만들기');
+  btn.disabled=full||lost;
   $('deployHint').hidden=false;
-  $('deployHint').textContent=full
+  $('deployHint').textContent=lost
+    ? '서버에 연결되면 바로 만들 수 있어요. 자동으로 다시 확인하고 있어요.'
+    : (full
     ? '무료 서버는 '+slotCapacity.max+'대까지예요. 쓰지 않는 서버를 삭제한 뒤 다시 시도해 주세요.'
-    : (engine.mode==='api'?'실제 서버에 요청을 보냅니다.':'연습 모드라 이 기기에서만 만들어져요. 실제 결제는 없어요.');
+    : (engine.mode==='api'?'실제 서버에 요청을 보냅니다.':'연습 모드라 이 기기에서만 만들어져요. 실제 결제는 없어요.'));
   $('server-name').disabled=false;
   renderPlanSummary();
 }
