@@ -805,15 +805,23 @@ static void fs_seed_all(void) {
     fs_seed("about.txt", "NeoOS: aarch64 toy OS, serial shell + GUI");
 }
 
-/* copy the next whitespace-separated token from *cursor into buf */
-static void next_token(const char **cursor, char *buf, int bufsz) {
+/* copy the next whitespace-separated token from *cursor into buf. Returns 1
+   when the token was longer than buf and had to be cut. The tail of a cut
+   token is still consumed here: it used to be left in *cursor, which made it
+   the next argument - "write <28-char name> text" created the truncated name
+   with "x text" as its contents, and the same happened to 'cat' and 'rm'. */
+static int next_token(const char **cursor, char *buf, int bufsz) {
     const char *s = *cursor;
+    int i = 0, cut = 0;
     while (*s == ' ' || *s == '\t') s++;
-    int i = 0;
-    while (*s && *s != ' ' && *s != '\t' && i < bufsz - 1) buf[i++] = *s++;
+    for (; *s && *s != ' ' && *s != '\t'; s++) {
+        if (i < bufsz - 1) buf[i++] = *s;
+        else cut = 1;
+    }
     buf[i] = 0;
     while (*s == ' ' || *s == '\t') s++;
     *cursor = s;
+    return cut;
 }
 
 /* ---------- system facts for 'ver' / 'info' ---------- */
@@ -979,7 +987,7 @@ static void cmd_tasks(void) {
 static void shell_exec(char *line) {
     const char *cur = line;
     char cmd[32];
-    next_token(&cur, cmd, sizeof(cmd));
+    if (next_token(&cur, cmd, sizeof(cmd))) { sh_puts("command too long\n"); return; }
     if (!cmd[0]) return;
     if (streq(cmd, "help") || streq(cmd, "?")) {
         cmd_help();
@@ -1005,7 +1013,7 @@ static void shell_exec(char *line) {
         if (!any) sh_puts("(no files)\n");
     } else if (streq(cmd, "write")) {
         char name[FS_NAME_MAX];
-        next_token(&cur, name, sizeof(name));
+        if (next_token(&cur, name, sizeof(name))) { sh_puts("file name too long\n"); return; }
         if (!name[0]) { sh_puts("usage: write <name> <text>\n"); return; }
         int idx = fs_create(name);
         if (idx < 0) { sh_puts("fs full\n"); return; }
@@ -1017,7 +1025,7 @@ static void shell_exec(char *line) {
         else sh_puts("ok\n");
     } else if (streq(cmd, "cat")) {
         char name[FS_NAME_MAX];
-        next_token(&cur, name, sizeof(name));
+        if (next_token(&cur, name, sizeof(name))) { sh_puts("file name too long\n"); return; }
         int idx = fs_find(name);
         if (idx < 0) { sh_puts("no such file\n"); return; }
         struct fs_file *f = &fs_files[idx];
@@ -1029,7 +1037,7 @@ static void shell_exec(char *line) {
         if (last != '\n') sh_putc('\n');
     } else if (streq(cmd, "rm")) {
         char name[FS_NAME_MAX];
-        next_token(&cur, name, sizeof(name));
+        if (next_token(&cur, name, sizeof(name))) { sh_puts("file name too long\n"); return; }
         int idx = fs_find(name);
         if (idx < 0) { sh_puts("no such file\n"); return; }
         fs_delete(idx);
@@ -1049,7 +1057,7 @@ static void shell_exec(char *line) {
         cmd_tasks();
     } else if (streq(cmd, "tick")) {
         char arg[8];
-        next_token(&cur, arg, sizeof(arg));
+        (void)next_token(&cur, arg, sizeof(arg));
         if (streq(arg, "on")) tick_print = 1;
         else if (streq(arg, "off")) tick_print = 0;
         sh_puts(tick_print ? "tick printing on\n" : "tick printing off\n");
