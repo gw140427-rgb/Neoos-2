@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 #
 # NeoOS-2 backend image — one image, four services, one port.
 #
