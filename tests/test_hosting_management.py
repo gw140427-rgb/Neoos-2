@@ -214,7 +214,7 @@ class AdminHostingTests(unittest.TestCase):
         self.assertIn("if (!i || i.protected) return false;", self.html)
 
     def test_only_first_party_scripts(self):
-        allowed = {"/auth.js", "/_vercel/insights/script.js"}
+        allowed = {"/auth.js?v=20261213", "/_vercel/insights/script.js"}
         sources = remote_script_sources(self.html)
         self.assertEqual([s for s in sources if s not in allowed], [])
 

@@ -586,7 +586,7 @@ class AskPageTests(unittest.TestCase):
 
     def test_no_remote_scripts_beyond_auth_and_analytics(self):
         sources = re.findall(r'<script[^>]*src="([^"]+)"', self.html)
-        allowed = {"/auth.js", "/_vercel/insights/script.js"}
+        allowed = {"/auth.js?v=20261213", "/_vercel/insights/script.js"}
         self.assertEqual([src for src in sources if src not in allowed], [])
 
 
