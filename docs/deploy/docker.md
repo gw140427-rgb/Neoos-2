@@ -59,7 +59,7 @@
 | `NEOOS_API_TOKEN` | 비어 있음(공개!) | 베어러 토큰. **공개 호스트면 반드시 설정** |
 | `NEOOS_NODE_NAME` | `Podroid` | 콘솔에 보이는 노드 이름 |
 | `NEOOS_ALLOWED_ORIGINS` | 비어 있음 | 추가 허용 오리진(쉼표). 기본은 `https://neoos-2.vercel.app` + localhost |
-| `MAX_CONTAINERS` | `4` | 동시 게스트 슬롯 |
+| `MAX_CONTAINERS` | `8` | 동시 게스트 슬롯 |
 | `NEOOS_TTL_SECONDS` | `1800` | 게스트 수명 |
 | `NEOOS_REAPER_INTERVAL` | `60` | 만료 정리 주기 |
 | `PROTECTED_CONTAINERS` / `PROTECTED_PREFIXES` | `box` / `user-vps-` | 절대 중지·삭제 안 하는 컨테이너 |

@@ -35,7 +35,7 @@ class NoMaintenanceLockTests(unittest.TestCase):
         self.assertNotIn("CONTROL_ACTIONS_ENABLED", html)
         self.assertNotIn("보안 점검 중 · 배포 일시 중지", html)
         self.assertNotIn("제어 기능은 임시 비활성화", html)
-        self.assertIn("const MAX_INSTANCES=4;", html)
+        self.assertIn("const MAX_INSTANCES=8;", html)
         self.assertIn("btn.disabled=full;", html)
         self.assertIn("$('server-name').disabled=false;", html)
 

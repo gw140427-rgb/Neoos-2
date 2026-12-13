@@ -42,7 +42,7 @@ HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "8080"))
 NODE_NAME = os.environ.get("NEOOS_NODE_NAME", "서울").strip() or "서울"
 
-MAX_CONTAINERS = int(os.environ.get("MAX_CONTAINERS", "4"))
+MAX_CONTAINERS = int(os.environ.get("MAX_CONTAINERS", "8"))
 TTL_SECONDS = int(os.environ.get("NEOOS_TTL_SECONDS", "1800"))
 REAPER_INTERVAL = int(os.environ.get("NEOOS_REAPER_INTERVAL", "60"))
 # One extend call may add at most one default TTL, and no guest may ever be
