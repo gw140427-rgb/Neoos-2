@@ -987,6 +987,7 @@ let syncFailNotified=false;
 let guestImageNotified=false;
 let guestImageFailedNotified=false;
 let everApiConnected=false;
+try{everApiConnected=localStorage.getItem('neoos_ever_api_connected')==='1';}catch(e){}
 let connLostNotified=false;
 let syncInFlight=false;
 /* 내 서버 주소는 https, 또는 로컬 테스트용 http://localhost·127.0.0.1 만 허용한다.
@@ -1147,6 +1148,7 @@ async function syncInstances(silent){
     saveInstances(instances);
     setEngineMode('api');
     everApiConnected=true;
+    try{localStorage.setItem('neoos_ever_api_connected','1');}catch(e){}
     engine.lost=false;
     connLostNotified=false;
     syncFailNotified=false;
@@ -1155,6 +1157,9 @@ async function syncInstances(silent){
     // 한 번이라도 실제 서버를 봤으면, 잠깐 닿지 않는다고 목록을 연습
     // 모드로 갈아치우지 않는다. 실제 서버가 눈앞에서 사라지고 연습
     // 서버가 뜨던 "몇 분 뒤 연습 모드"의 정체가 이 갈아치움이었다.
+    instances=loadInstances();
+    engine.mode='api';
+    engine.checked=true;
     engine.lost=true;
     renderEngine();
     if(!connLostNotified){
