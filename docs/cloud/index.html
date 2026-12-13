@@ -1107,11 +1107,15 @@ async function syncInstances(silent){
   syncInFlight=true;
   try{
   if(authState!=='in'&&!endpointBase()){
-    // 로그인 확인 전·미로그인: 게이트웨이가 어차피 401이라 부르지 않는다.
-    // (내 서버를 직접 설정한 경우에는 사이트 로그인 없이도 확인한다.)
-    syncInFlight=false;
-    renderAuthGate();
-    return;
+    // 세션이 있는데 401로 authState가 'out'에 고정된 경우, 여기서 막으면
+    // 자동 동기화가 영원히 재시도하지 못한다. 세션이 있으면 로그인으로 복구한다.
+    if(window.NeoAuth&&NeoAuth.getSession&&NeoAuth.getSession()&&NeoAuth.getSession().user){
+      authState='in';
+    }else{
+      syncInFlight=false;
+      renderAuthGate();
+      return;
+    }
   }
   if(window.NeoAuth&&NeoAuth.isBanned&&NeoAuth.isBanned()){
     // 정지된 계정은 API를 부르지 않고 안내만 보여 준다.
@@ -1128,9 +1132,11 @@ async function syncInstances(silent){
     if(refreshed)result=await apiFetch('/api/instances',{headers:{Accept:'application/json'}});
   }
   if(result.status===401&&!endpointBase()){
-    // 기본 게이트웨이는 세션 토큰을 검사하므로 401 = 세션 만료로 본다.
-    // 내 서버(커스텀 주소)의 401은 토큰 문제일 뿐이라 로그아웃시키지 않는다.
-    authState='out';
+    // 세션이 살아 있는데 게이트웨이만 401이면 로그아웃으로 고정하지 않는다.
+    // (고정하면 자동 동기화가 재시도를 못 해 로그인 안내에 갇힌다.)
+    const hasSession=window.NeoAuth&&NeoAuth.getSession&&NeoAuth.getSession()&&NeoAuth.getSession().user;
+    authState=hasSession?'in':'out';
+    if(hasSession){engine.mode='api';engine.checked=true;engine.lost=true;}
     renderAuthGate();
     $('refreshBtn').textContent='🔄 새로고침';
     syncInFlight=false;
