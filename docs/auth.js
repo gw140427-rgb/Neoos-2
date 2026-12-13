@@ -368,6 +368,15 @@
         listeners = listeners.filter(function (f) { return f !== fn; });
       };
     },
+    refreshSession: function () {
+      if (!client) return Promise.resolve(null);
+      return client.auth.refreshSession().then(function (res) {
+        session = (res && res.data && res.data.session) || session;
+        ready = true;
+        render();
+        return session;
+      }).catch(function () { return null; });
+    },
     getAccessToken: function () {
       if (!client) return Promise.resolve(null);
       return client.auth.getSession().then(function (res) {

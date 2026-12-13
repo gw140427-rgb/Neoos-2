@@ -226,7 +226,7 @@ input:disabled,select:disabled{opacity:.55}
   <!-- 로그인 안내 (미로그인 시 서버 목록 대신 표시) -->
   <section class="card" id="authGate" hidden aria-labelledby="authGateTitle">
     <h2 id="authGateTitle">🔐 먼저 로그인해 주세요</h2>
-    <p class="muted" style="margin:0">오른쪽 위 <b>로그인</b> 버튼을 누르면 GitHub 계정이나 이메일로 바로 시작할 수 있어요. 로그인하면 내 서버 목록·만들기·터미널이 열려요.</p>
+    <p class="muted" style="margin:0">오른쪽 위 <b>로그인</b> 버튼을 누르면 GitHub·Google 계정이나 이메일로 바로 시작할 수 있어요. 로그인하면 내 서버 목록·만들기·터미널이 열려요.</p>
     <p class="hint" style="margin-top:8px">로그인 버튼이 보이지 않으면 페이지를 새로고침해 주세요.</p>
   </section>
 
@@ -1120,7 +1120,13 @@ async function syncInstances(silent){
     return;
   }
   if(!silent)$('refreshBtn').textContent='🔄 동기화 중...';
-  const result=await apiFetch('/api/instances',{headers:{Accept:'application/json'}});
+  let result=await apiFetch('/api/instances',{headers:{Accept:'application/json'}});
+  if(result.status===401&&!endpointBase()&&window.NeoAuth&&NeoAuth.refreshSession&&NeoAuth.getSession&&NeoAuth.getSession()){
+    // 헤더에는 로그인돼 있는데 토큰만 만료된 경우: 세션을 새로고침해 한 번만 다시 시도한다.
+    // 예전에는 여기서 authState='out'으로 고정돼 로그아웃 버튼과 로그인 안내가 같이 떴다.
+    const refreshed=await NeoAuth.refreshSession();
+    if(refreshed)result=await apiFetch('/api/instances',{headers:{Accept:'application/json'}});
+  }
   if(result.status===401&&!endpointBase()){
     // 기본 게이트웨이는 세션 토큰을 검사하므로 401 = 세션 만료로 본다.
     // 내 서버(커스텀 주소)의 401은 토큰 문제일 뿐이라 로그아웃시키지 않는다.
