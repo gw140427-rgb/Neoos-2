@@ -466,7 +466,7 @@ input:disabled,select:disabled{opacity:.55}
     <div class="code"><span id="sshCmd">ssh ubuntu@&lt;서버 IP&gt;</span><button type="button" id="copySsh">복사</button></div>
     <p>비밀번호 접속</p>
     <div class="code"><span id="sshPwd">비밀번호 인증 비활성화</span><button type="button" id="copyPwd" disabled>복사 안 됨</button></div>
-    <p class="hint" id="termHint">이 주소는 폰 안(Podroid 셸)에서 접속할 때 쓰는 내부 주소예요. 밖에서는 서버 카드의 웹 터미널을 써 주세요. 부팅 직후 1~2분은 SSH가 늦게 열릴 수 있어. AI 도구는 ask-cli 탭의 한 줄 설치를 붙여 넣으면 돼.</p>
+    <p class="hint" id="termHint">이 주소는 폰 안 셸에서 접속할 때 쓰는 내부 주소예요. 밖에서는 서버 카드의 웹 터미널을 써 주세요. 부팅 직후 1~2분은 SSH가 늦게 열릴 수 있어. AI 도구는 ask-cli 탭의 한 줄 설치를 붙여 넣으면 돼.</p>
     <div class="modal-actions">
       <button type="button" class="btn ghost" id="termClose">닫기</button>
     </div>
@@ -1261,7 +1261,7 @@ function openTerminal(inst){
     const pm=String(inst.ports||'').match(/->(\d+)/);
     if(pm&&pm[1]!=='22')sshPort='-p '+pm[1]+' ';
     $('sshCmd').textContent=ip?('ssh '+sshPort+'ubuntu@'+ip):'ssh ubuntu@<서버 IP>';
-    $('termHint').textContent='이 주소는 폰 안(Podroid 셸)에서 접속할 때 쓰는 내부 주소예요. 밖에서는 서버 카드의 웹 터미널을 써 주세요. 부팅 직후 1~2분은 SSH가 늦게 열릴 수 있어. AI 도구는 ask-cli 탭의 한 줄 설치를 붙여 넣으면 돼.';
+    $('termHint').textContent='이 주소는 폰 안 셸에서 접속할 때 쓰는 내부 주소예요. 밖에서는 서버 카드의 웹 터미널을 써 주세요. 부팅 직후 1~2분은 SSH가 늦게 열릴 수 있어. AI 도구는 ask-cli 탭의 한 줄 설치를 붙여 넣으면 돼.';
   }
   $('sshPwd').textContent=inst.local?'연습용 서버 · SSH 키 없음':'비밀번호 인증 비활성화';
   $('termModal').hidden=false;

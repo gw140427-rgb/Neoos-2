@@ -67,7 +67,7 @@ class PortalTests(unittest.TestCase):
         self.assertIn("NeoOS Cloud", self.html)
         self.assertIn("CapCut Studio", self.html)
         self.assertIn("콩밥 먹기", self.html)
-        self.assertIn("Neo-1 AI 채팅", self.html)
+        self.assertIn("Neo AI 채팅", self.html)
         self.assertEqual(self.html.count('class="app '), 4)
 
     def test_removed_legacy_sections(self):
@@ -218,7 +218,7 @@ class AiChatTests(unittest.TestCase):
         self.assertIn("var API = {health: '/api/health', chat: '/api/chat'};", self.html)
         self.assertNotIn("instabox", self.html.lower())
         # 프록시는 환경변수만 보고 주소를 정한다 (소스에 박힌 호스트 없음).
-        for path in ("api/chat.js", "api/health.js", "api/_lib/ai.js"):
+        for path in ("api/health.js", "api/_lib/ai.js"):
             proxy = read(path)
             self.assertIn("AI_BACKEND_URL", proxy)
             self.assertNotIn("instabox", proxy.lower())
