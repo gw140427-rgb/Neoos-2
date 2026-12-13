@@ -28,6 +28,7 @@
   var configured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
   var client = null;
   var session = null;
+  var ready = false; // 첫 세션 조회가 끝나기 전에는 '로그아웃'으로 알리지 않는다
   var listeners = [];
   var emailOpen = {}; // box별 이메일 폼 열림 상태
   var banCheckedFor = null; // 같은 사용자에게 밴 조회를 반복하지 않는다
@@ -322,15 +323,18 @@
     wire();
     client.auth.getSession().then(function (res) {
       session = (res && res.data && res.data.session) || null;
+      ready = true;
       scrubUrl();
       render();
     }, function () {
       // 세션 조회가 실패해도 페이지는 살아 있어야 한다(로그인 안내만 보인다).
       session = null;
+      ready = true;
       render();
     });
     client.auth.onAuthStateChange(function (event, next) {
       session = next || null;
+      ready = true;
       if (event === 'SIGNED_OUT') { pendingBan = null; banCheckedFor = null; }
       else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') scrubUrl();
       render();
@@ -343,6 +347,9 @@
     script.onload = start;
     script.onerror = function () {
       if (window.console) console.warn('[neo-auth] supabase-js 로드 실패 — 로그인 없이 계속합니다');
+      ready = true;
+      session = null;
+      render();
     };
     document.head.appendChild(script);
   }
@@ -354,7 +361,9 @@
     getSession: function () { return session; },
     onAuthChange: function (fn) {
       listeners.push(fn);
-      try { fn(session); } catch (e) {}
+      // 세션 조회 전 session=null을 로그아웃으로 오인하면 /cloud가
+      // 로그인 안내와 '연결 확인 중'에 갇힌다. 준비된 뒤에만 즉시 알린다.
+      if (ready) { try { fn(session); } catch (e) {} }
       return function () {
         listeners = listeners.filter(function (f) { return f !== fn; });
       };

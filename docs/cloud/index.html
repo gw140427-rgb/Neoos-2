@@ -675,11 +675,12 @@ function renderEngine(){
   const api=engine.mode==='api';
   const pill=$('servicePill');
   if(!engine.checked){
-    pill.innerHTML='<span class="pill-dot"></span> 연결 확인 중';
+    const loggedOut=typeof authState!=='undefined'&&authState==='out';
+    pill.innerHTML='<span class="pill-dot"></span> '+(loggedOut?'로그인 필요':'연결 확인 중');
     pill.className='pill off';
     $('engineBanner').hidden=true;
-    $('credits-value').textContent='확인 중';
-    $('credits-sub').textContent='잠시만 기다려 주세요';
+    $('credits-value').textContent=loggedOut?'로그인 필요':'확인 중';
+    $('credits-sub').textContent=loggedOut?'로그인하면 서버 목록이 열려요':'잠시만 기다려 주세요';
     return;
   }
   if(api&&engine.lost){
@@ -719,6 +720,8 @@ function renderAuthGate(){
   const guard=$('guardCard');
   if(guard)guard.hidden=!known;
   const banner=$('engineBanner');
+  if(banner&&!loggedIn)banner.hidden=true;
+  renderEngine();
   if(banner&&!loggedIn)banner.hidden=true;
 }
 function watchAuth(){
