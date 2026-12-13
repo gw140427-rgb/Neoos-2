@@ -118,7 +118,7 @@ static volatile unsigned char *const GICD_PRIO = (volatile unsigned char *)0x080
    10Hz keeps the interactive latency low; the GUI clock and 'uptime' still
    work in seconds (ticks / TICK_HZ). */
 #define TICK_HZ 10
-static unsigned long ticks = 0;
+static volatile unsigned long ticks = 0;
 static unsigned long cntfrq = 0;
 static unsigned long switches = 0;   /* scheduler context switches */
 static int tick_print = 0;           /* 'tick on' makes the timer chatty */
@@ -743,14 +743,14 @@ struct fs_file {
 };
 static struct fs_file fs_files[FS_MAX_FILES];
 
-static int fs_find(const char *name) {
+static int ram_find(const char *name) {
     if (!name[0]) return -1;
     for (int i = 0; i < FS_MAX_FILES; i++)
         if (fs_files[i].used && streq(fs_files[i].name, name)) return i;
     return -1;
 }
-static int fs_create(const char *name) {
-    int idx = fs_find(name);
+static int ram_create(const char *name) {
+    int idx = ram_find(name);
     if (idx >= 0) { /* truncate existing */
         for (int p = 0; p < FS_MAX_PAGES; p++)
             if (fs_files[idx].pages[p]) { page_free(fs_files[idx].pages[p]); fs_files[idx].pages[p] = 0; }
@@ -770,7 +770,7 @@ static int fs_create(const char *name) {
     }
     return -1;
 }
-static int fs_append_byte(int idx, char ch) {
+static int ram_append_byte(int idx, char ch) {
     struct fs_file *f = &fs_files[idx];
     unsigned long pi = f->size / PAGE_SIZE;
     if (pi >= FS_MAX_PAGES) return -1;
@@ -782,27 +782,106 @@ static int fs_append_byte(int idx, char ch) {
     f->size++;
     return 0;
 }
-static void fs_delete(int idx) {
+static void ram_delete(int idx) {
     for (int p = 0; p < FS_MAX_PAGES; p++)
         if (fs_files[idx].pages[p]) { page_free(fs_files[idx].pages[p]); fs_files[idx].pages[p] = 0; }
     fs_files[idx].used = 0;
     fs_files[idx].size = 0;
 }
-static int fs_count(void) {
+static int ram_count(void) {
     int n = 0;
     for (int i = 0; i < FS_MAX_FILES; i++) if (fs_files[i].used) n++;
     return n;
 }
-/* Same starter files for both front ends: the serial shell and the GUI
-   terminal used to show different filesystems because only the GUI seeded. */
-static void fs_seed(const char *name, const char *text) {
-    int idx = fs_create(name);
-    if (idx < 0) return;
-    while (*text) fs_append_byte(idx, *text++);
+/* ---------- milestone 8.7: fs backend dispatch (RAM | NEOFS) ----------
+   The shell and the GUI talk only to this API; which backend answers is
+   decided once at boot (neofs_mount) or by an explicit mkfs. The backend
+   is always visible in the boot log and in 'info': silently falling back
+   to RAM would look exactly like "I saved it and it vanished". */
+#define FS_RAM 0
+#define FS_NEOFS 1
+static int fs_backend = FS_RAM;
+/* Implemented in the virtio-blk / NEOFS section below. */
+static int neofs_find(const char *name);
+static int neofs_count(void);
+static int neofs_entry(int idx, char *name, unsigned long *size);
+static int neofs_read(int idx, unsigned long off, char *buf, unsigned long len);
+static int neofs_write_all(const char *name, const char *data, unsigned long len);
+static int neofs_delete(int idx);
+static int neofs_mkfs(void);            /* format + mount; 0 ok, <0 refused */
+static unsigned long blk_capacity_mb(void); /* 0 when no disk */
+static int blk_present(void);
+
+static int fs_name_ok(const char *name) {
+    if (!name[0]) return 0;
+    if (streq(name, ".") || streq(name, "..")) return 0;
+    for (int i = 0; name[i]; i++) {
+        unsigned char c = (unsigned char)name[i];
+        if (c < 33 || c > 126 || c == '/') return 0;
+    }
+    return 1;
 }
+static int fs_find(const char *name) {
+    return fs_backend == FS_NEOFS ? neofs_find(name) : ram_find(name);
+}
+static int fs_count(void) {
+    return fs_backend == FS_NEOFS ? neofs_count() : ram_count();
+}
+/* Slot idx (0..FS_MAX_FILES-1) -> name/size, 0 when the slot is empty. */
+static int fs_entry(int idx, char *name, unsigned long *size) {
+    if (fs_backend == FS_NEOFS) return neofs_entry(idx, name, size);
+    if (idx < 0 || idx >= FS_MAX_FILES || !fs_files[idx].used) return 0;
+    int j = 0;
+    for (; j < FS_NAME_MAX - 1 && fs_files[idx].name[j]; j++) name[j] = fs_files[idx].name[j];
+    name[j] = 0;
+    *size = fs_files[idx].size;
+    return 1;
+}
+static int fs_read(int idx, unsigned long off, char *buf, unsigned long len) {
+    if (fs_backend == FS_NEOFS) return neofs_read(idx, off, buf, len);
+    if (idx < 0 || idx >= FS_MAX_FILES || !fs_files[idx].used) return -1;
+    struct fs_file *f = &fs_files[idx];
+    if (off >= f->size) return 0;
+    if (len > f->size - off) len = f->size - off;
+    for (unsigned long i = 0; i < len; i++) {
+        unsigned long o = off + i;
+        buf[i] = ((char *)f->pages[o / PAGE_SIZE])[o % PAGE_SIZE];
+    }
+    return (int)len;
+}
+/* Whole-file commit. On NEOFS this returns only after the data, the
+   directory and the bitmap have all been flushed to disk. */
+static int fs_write_all(const char *name, const char *data, unsigned long len) {
+    if (!fs_name_ok(name)) return -2;
+    if (len > (unsigned long)FS_MAX_PAGES * PAGE_SIZE) return -3;
+    if (fs_backend == FS_NEOFS) return neofs_write_all(name, data, len);
+    int idx = ram_create(name);
+    if (idx < 0) return -1;
+    for (unsigned long i = 0; i < len; i++)
+        if (ram_append_byte(idx, data[i]) != 0) return -3;
+    return 0;
+}
+static int fs_delete(int idx) {
+    if (fs_backend == FS_NEOFS) return neofs_delete(idx);
+    if (idx < 0 || idx >= FS_MAX_FILES || !fs_files[idx].used) return -1;
+    ram_delete(idx);
+    return 0;
+}
+static const char *fs_backend_name(void) {
+    return fs_backend == FS_NEOFS ? "NEOFS (disk)" : "RAM (volatile)";
+}
+
+/* Same starter files for both front ends: the serial shell and the GUI
+   terminal used to show different filesystems because only the GUI seeded.
+   On NEOFS these are written once, by mkfs, never at boot. */
 static void fs_seed_all(void) {
-    fs_seed("hello.txt", "Hello from NeoOS 8.6!");
-    fs_seed("about.txt", "NeoOS: aarch64 toy OS, serial shell + GUI");
+    const char *hello = "Hello from NeoOS 8.6!";
+    const char *about = "NeoOS: aarch64 toy OS, serial shell + GUI";
+    unsigned long hl = 0, al = 0;
+    while (hello[hl]) hl++;
+    while (about[al]) al++;
+    fs_write_all("hello.txt", hello, hl);
+    fs_write_all("about.txt", about, al);
 }
 
 /* copy the next whitespace-separated token from *cursor into buf. Returns 1
@@ -894,6 +973,7 @@ static void cmd_help(void) {
             " write <n> <t>  write a file\n"
             " cat <name>     show a file\n"
             " rm <name>      delete a file\n"
+            " mkfs           format disk\n"
             " mem            page allocator\n"
             " info           system info\n"
             " uptime         time since boot\n"
@@ -955,8 +1035,17 @@ static void cmd_info(void) {
     sh_putnum((unsigned long)vi_count);
     sh_puts("\n");
     sh_puts("fs       ");
+    sh_puts(fs_backend_name());
+    sh_puts(", ");
     sh_putnum((unsigned long)fs_count());
     sh_puts(" files\n");
+    sh_puts("disk     ");
+    if (blk_present()) {
+        sh_putnum(blk_capacity_mb());
+        sh_puts(" MB (virtio-blk)\n");
+    } else {
+        sh_puts("none\n");
+    }
 }
 static void cmd_uptime(void) {
     unsigned long t = uptime_seconds();
@@ -1000,12 +1089,17 @@ static void shell_exec(char *line) {
         if (out_to_term) term_clear();
         else sh_puts("\x1b[2J\x1b[H");   /* ANSI: erase display, home cursor */
     } else if (streq(cmd, "ls")) {
+        char arg[FS_NAME_MAX];
+        if (next_token(&cur, arg, sizeof(arg))) { sh_puts("usage: ls [/]\n"); return; }
+        if (arg[0] && !streq(arg, "/")) { sh_puts("usage: ls [/]\n"); return; }
         int any = 0;
         for (int i = 0; i < FS_MAX_FILES; i++) {
-            if (fs_files[i].used) {
-                sh_puts(fs_files[i].name);
+            char name[FS_NAME_MAX];
+            unsigned long size = 0;
+            if (fs_entry(i, name, &size)) {
+                sh_puts(name);
                 sh_puts("  ");
-                sh_putnum(fs_files[i].size);
+                sh_putnum(size);
                 sh_puts(" bytes\n");
                 any = 1;
             }
@@ -1015,24 +1109,28 @@ static void shell_exec(char *line) {
         char name[FS_NAME_MAX];
         if (next_token(&cur, name, sizeof(name))) { sh_puts("file name too long\n"); return; }
         if (!name[0]) { sh_puts("usage: write <name> <text>\n"); return; }
-        int idx = fs_create(name);
-        if (idx < 0) { sh_puts("fs full\n"); return; }
-        int failed = 0;
-        while (*cur) {
-            if (fs_append_byte(idx, *cur++) != 0) { failed = 1; break; }
-        }
-        if (failed) sh_puts("file full (64KB limit)\n");
-        else sh_puts("ok\n");
+        if (!fs_name_ok(name)) { sh_puts("bad file name\n"); return; }
+        unsigned long len = 0;
+        while (cur[len]) len++;
+        int rc = fs_write_all(name, cur, len);
+        if (rc == 0) sh_puts("ok\n");
+        else if (rc == -3) sh_puts("file full (64KB limit)\n");
+        else if (rc == -2) sh_puts("bad file name\n");
+        else sh_puts("write failed\n");
     } else if (streq(cmd, "cat")) {
         char name[FS_NAME_MAX];
         if (next_token(&cur, name, sizeof(name))) { sh_puts("file name too long\n"); return; }
         int idx = fs_find(name);
         if (idx < 0) { sh_puts("no such file\n"); return; }
-        struct fs_file *f = &fs_files[idx];
         char last = '\n';
-        for (unsigned long i = 0; i < f->size; i++) {
-            last = ((char *)f->pages[i / PAGE_SIZE])[i % PAGE_SIZE];
-            sh_putc(last);
+        unsigned long off = 0;
+        for (;;) {
+            char chunk[256];
+            int n = fs_read(idx, off, chunk, sizeof(chunk));
+            if (n < 0) { sh_puts("read failed\n"); return; }
+            if (n == 0) break;
+            for (int i = 0; i < n; i++) { last = chunk[i]; sh_putc(last); }
+            off += (unsigned long)n;
         }
         if (last != '\n') sh_putc('\n');
     } else if (streq(cmd, "rm")) {
@@ -1040,8 +1138,20 @@ static void shell_exec(char *line) {
         if (next_token(&cur, name, sizeof(name))) { sh_puts("file name too long\n"); return; }
         int idx = fs_find(name);
         if (idx < 0) { sh_puts("no such file\n"); return; }
-        fs_delete(idx);
+        if (fs_delete(idx) != 0) { sh_puts("remove failed\n"); return; }
         sh_puts("removed\n");
+    } else if (streq(cmd, "mkfs")) {
+        int rc = neofs_mkfs();
+        if (rc == 0) {
+            fs_seed_all();
+            sh_puts("NEOFS formatted and mounted\n");
+        } else if (rc == -2) {
+            sh_puts("already NEOFS; mkfs refused\n");
+        } else if (rc == -3) {
+            sh_puts("disk is read-only\n");
+        } else {
+            sh_puts("no disk to format\n");
+        }
     } else if (streq(cmd, "mem")) {
         sh_putnum(mem_free);
         sh_puts(" pages free of ");
@@ -1329,14 +1439,16 @@ static void draw_info_content(struct window *w) {
 static void draw_files_content(struct window *w) {
     int y = w->y + 30, any = 0;
     for (int i = 0; i < FS_MAX_FILES; i++) {
-        if (!fs_files[i].used) continue;
+        char name[FS_NAME_MAX];
+        unsigned long size = 0;
+        if (!fs_entry(i, name, &size)) continue;
         if (y + 16 > w->y + w->h - 6) break;
         any = 1;
         char buf[48];
         buf[0] = 0;
-        buf_add(buf, sizeof(buf), fs_files[i].name);
+        buf_add(buf, sizeof(buf), name);
         buf_add(buf, sizeof(buf), "  ");
-        buf_addnum(buf, sizeof(buf), fs_files[i].size);
+        buf_addnum(buf, sizeof(buf), size);
         buf_add(buf, sizeof(buf), " B");
         draw_text(w->x + 12, y, buf, 2, 0x00D8E8F0);
         y += 20;
@@ -1394,23 +1506,138 @@ static void wm_redraw(void) {
     draw_cursor();
 }
 
+/* --- milestone 8.7 stage 0: common virtio-mmio transport ---
+   Input and GPU each used to carry their own copy of the queue setup;
+   blk (and later net) would have been copies three and four. The ring
+   layout below is the wire layout: desc[qn], then avail (flags, idx,
+   ring[qn], used_event), then used, aligned. The C structs reserve the
+   maximum ring size; the device only ever touches the first qn entries
+   plus the event field right after them. */
+#define VQ_MAX_QN 32
+struct vring_desc { unsigned long long addr; unsigned int len; unsigned short flags, next; };
+struct vring_avail { unsigned short flags, idx, ring[VQ_MAX_QN], used_event; };
+struct vring_used_elem { unsigned int id, len; };
+struct vring_used { unsigned short flags, idx; struct vring_used_elem ring[VQ_MAX_QN]; unsigned short avail_event; };
+struct vq {
+    struct vring_desc *desc;
+    struct vring_avail *avail;
+    struct vring_used *used;
+    int qn;
+    unsigned short avail_idx, used_idx;
+};
+
+/* The nth transport (0-based) whose MagicValue and DeviceID match, or 0.
+   QEMU virt: 32 windows at 0x0a000000 + 0x200*i, filled from the top
+   slot down; probing past 0x0a004000 takes a synchronous external abort. */
+static volatile unsigned int *vmmio_find_n(unsigned int device_id, int n) {
+    for (int i = 0; i < 32; i++) {
+        volatile unsigned int *r =
+            (volatile unsigned int *)(0x0a000000UL + 0x200UL * (unsigned long)i);
+        if (r[0] != 0x74726976) continue;        /* MagicValue "virt" */
+        if (r[0x08 / 4] != device_id) continue;  /* DeviceID */
+        if (n-- == 0) return r;
+    }
+    return 0;
+}
+/* Reset -> ACK -> DRIVER -> feature negotiation -> FEATURES_OK check.
+   want0/want1 are the driver features we would like; only the bits the
+   device offers are accepted, and the negotiated word 0 is returned via
+   got0 (when non-NULL) so callers can see e.g. FLUSH / RO. The caller
+   sets DRIVER_OK after its queues are up. Returns the transport version
+   (1 legacy, >=2 modern) or -1. */
+static int vmmio_init(volatile unsigned int *r, unsigned int want0,
+                      unsigned int want1, unsigned int *got0) {
+    int version = (int)r[0x04 / 4];
+    r[0x70 / 4] = 0; /* Status: reset */
+    for (int i = 0; i < 100000 && r[0x70 / 4] != 0; i++) { }
+    r[0x70 / 4] = 1;  /* ACKNOWLEDGE */
+    r[0x70 / 4] |= 2; /* DRIVER */
+    if (version == 1) {
+        unsigned int offered = r[0x10 / 4]; /* DeviceFeatures (legacy) */
+        unsigned int accept = want0 & offered;
+        r[0x20 / 4] = accept;               /* DriverFeatures */
+        if (got0) *got0 = accept;
+    } else {
+        r[0x14 / 4] = 0;                    /* DeviceFeaturesSel word 0 */
+        unsigned int offered0 = r[0x10 / 4];
+        unsigned int accept0 = want0 & offered0;
+        r[0x24 / 4] = 0; r[0x20 / 4] = accept0;
+        r[0x24 / 4] = 1; r[0x20 / 4] = want1; /* word 1: VIRTIO_F_VERSION_1 */
+        if (got0) *got0 = accept0;
+        r[0x70 / 4] |= 8; /* FEATURES_OK */
+        if (!(r[0x70 / 4] & 8)) return -1;
+    }
+    return version;
+}
+/* Set up one virtqueue in caller-provided memory (page aligned, at least
+   8KB for qn <= 32). Handles both transports: legacy QueuePFN (with
+   GuestPageSize programmed first: QEMU defaults guest_page_shift to 0
+   and would treat the PFN itself as the queue address) and modern
+   descriptor/avail/used addresses + QueueReady. */
+static int vq_setup(volatile unsigned int *r, int version, int queue_index,
+                    int qn, unsigned char *mem, struct vq *q) {
+    if (qn <= 0 || qn > VQ_MAX_QN) return -1;
+    r[0x30 / 4] = (unsigned int)queue_index; /* QueueSel */
+    if (r[0x34 / 4] == 0) return -1;         /* QueueNumMax */
+    if ((int)r[0x34 / 4] < qn) return -1;
+    r[0x38 / 4] = (unsigned int)qn;          /* QueueNum */
+    unsigned int align = (version == 1) ? r[0x3C / 4] : 4096; /* QueueAlign */
+    if (align == 0) align = 4096;
+    unsigned int avail_off = (unsigned int)qn * 16;
+    unsigned int used_off = avail_off + 6 + 2 * (unsigned int)qn;
+    used_off = (used_off + align - 1) & ~(align - 1);
+    q->desc = (struct vring_desc *)mem;
+    q->avail = (struct vring_avail *)(mem + avail_off);
+    q->used = (struct vring_used *)(mem + used_off);
+    q->qn = qn;
+    q->avail->flags = 0;
+    q->avail->idx = 0;
+    q->used->flags = 0;
+    q->used->idx = 0;
+    q->avail_idx = 0;
+    q->used_idx = 0;
+    __asm__ volatile("dmb sy" ::: "memory");
+    if (version == 1) {
+        r[0x28 / 4] = 4096; /* VIRTIO_MMIO_GUEST_PAGE_SIZE */
+        r[0x40 / 4] = (unsigned int)((unsigned long)mem / 4096); /* QueuePFN */
+    } else {
+        unsigned long m = (unsigned long)mem;
+        unsigned long a = (unsigned long)q->avail, u = (unsigned long)q->used;
+        r[0x80 / 4] = (unsigned int)m;         r[0x84 / 4] = (unsigned int)(m >> 32);
+        r[0x90 / 4] = (unsigned int)a;         r[0x94 / 4] = (unsigned int)(a >> 32);
+        r[0xA0 / 4] = (unsigned int)u;         r[0xA4 / 4] = (unsigned int)(u >> 32);
+        r[0x44 / 4] = 1; /* QueueReady */
+    }
+    return 0;
+}
+static void vq_kick(volatile unsigned int *r, int queue_index) {
+    __asm__ volatile("dmb sy" ::: "memory");
+    r[0x50 / 4] = (unsigned int)queue_index; /* QueueNotify */
+}
+/* Collect one completion. Returns 1 and fills id/len, or 0 if none yet. */
+static int vq_poll_used(struct vq *q, unsigned int *id, unsigned int *len) {
+    __asm__ volatile("dmb sy" ::: "memory");
+    if (q->used_idx == q->used->idx) return 0;
+    struct vring_used_elem e = q->used->ring[q->used_idx % q->qn];
+    q->used_idx++;
+    *id = e.id;
+    *len = e.len;
+    return 1;
+}
+static void vmmio_ack_irq(volatile unsigned int *r) {
+    unsigned int isr = r[0x60 / 4]; /* InterruptStatus */
+    if (isr) r[0x64 / 4] = isr;     /* InterruptACK */
+}
+
 /* --- virtio-input driver (virtio-mmio, event queue, polled) --- */
 #define VI_QN 32
 struct vi_event { unsigned short type, code; unsigned int value; };
-struct vring_desc { unsigned long long addr; unsigned int len; unsigned short flags, next; };
-struct vring_avail { unsigned short flags, idx, ring[VI_QN], used_event; };
-struct vring_used_elem { unsigned int id, len; };
-struct vring_used { unsigned short flags, idx; struct vring_used_elem ring[VI_QN]; unsigned short avail_event; };
-
 struct vi_dev {
     volatile unsigned int *r;
     int version, is_tablet, is_keyboard;
     int abs_min_x, abs_max_x, abs_min_y, abs_max_y;
     struct vi_event ev[VI_QN];
-    struct vring_desc *desc;
-    struct vring_avail *avail;
-    struct vring_used *used;
-    unsigned short avail_idx, used_idx;
+    struct vq q;
 };
 static unsigned char vq_mem[2][8192] __attribute__((aligned(4096)));
 static struct vi_dev vi_devs[2];
@@ -1449,47 +1676,17 @@ static void vi_abs_info(struct vi_dev *d, int axis, int *mn, int *mx) {
 }
 
 static int vi_setup_queue(struct vi_dev *d, unsigned char *mem) {
-    volatile unsigned int *r = d->r;
-    r[0x30 / 4] = 0; /* QueueSel: eventq */
-    if (r[0x34 / 4] == 0) return -1; /* QueueNumMax */
-    r[0x38 / 4] = VI_QN; /* QueueNum */
-    unsigned int align = (d->version == 1) ? r[0x3C / 4] : 4096; /* QueueAlign */
-    if (align == 0) align = 4096;
-    unsigned int avail_off = VI_QN * 16;
-    unsigned int used_off = avail_off + 6 + 2 * VI_QN;
-    used_off = (used_off + align - 1) & ~(align - 1);
-    d->desc = (struct vring_desc *)mem;
-    d->avail = (struct vring_avail *)(mem + avail_off);
-    d->used = (struct vring_used *)(mem + used_off);
+    if (vq_setup(d->r, d->version, 0, VI_QN, mem, &d->q) != 0) return -1;
     for (int i = 0; i < VI_QN; i++) {
-        d->desc[i].addr = (unsigned long)&d->ev[i];
-        d->desc[i].len = 8;
-        d->desc[i].flags = 2; /* VRING_DESC_F_WRITE */
-        d->desc[i].next = 0;
-        d->avail->ring[i] = (unsigned short)i;
+        d->q.desc[i].addr = (unsigned long)&d->ev[i];
+        d->q.desc[i].len = 8;
+        d->q.desc[i].flags = 2; /* VRING_DESC_F_WRITE */
+        d->q.desc[i].next = 0;
+        d->q.avail->ring[i] = (unsigned short)i;
     }
-    d->avail->flags = 0;
-    d->avail->idx = VI_QN;
-    d->used->flags = 0;
-    d->used->idx = 0;
-    d->avail_idx = VI_QN;
-    d->used_idx = 0;
     __asm__ volatile("dmb sy" ::: "memory");
-    if (d->version == 1) {
-        /* GuestPageSize must be programmed first: QEMU's virtio-mmio
-           defaults guest_page_shift to 0 and would otherwise treat the
-           PFN itself as the queue address (events then never arrive). */
-        r[0x28 / 4] = 4096; /* VIRTIO_MMIO_GUEST_PAGE_SIZE */
-        r[0x40 / 4] = (unsigned int)((unsigned long)mem / 4096); /* QueuePFN */
-    } else {
-        unsigned long m = (unsigned long)mem;
-        r[0x80 / 4] = (unsigned int)m;         r[0x84 / 4] = (unsigned int)(m >> 32);
-        r[0x90 / 4] = (unsigned int)(unsigned long)d->avail;
-        r[0x94 / 4] = (unsigned int)((unsigned long)d->avail >> 32);
-        r[0xA0 / 4] = (unsigned int)(unsigned long)d->used;
-        r[0xA4 / 4] = (unsigned int)((unsigned long)d->used >> 32);
-        r[0x44 / 4] = 1; /* QueueReady */
-    }
+    d->q.avail_idx = VI_QN;
+    d->q.avail->idx = VI_QN;
     return 0;
 }
 
@@ -1527,51 +1724,35 @@ static void vi_handle_event(struct vi_dev *d, struct vi_event *ev) {
 }
 
 static void vi_poll(struct vi_dev *d) {
-    volatile unsigned int *r = d->r;
-    unsigned int isr = r[0x60 / 4]; /* InterruptStatus */
-    if (isr) r[0x64 / 4] = isr;     /* InterruptACK */
+    vmmio_ack_irq(d->r);
     int kicked = 0;
-    __asm__ volatile("dmb sy" ::: "memory");
-    while (d->used_idx != d->used->idx) {
-        struct vring_used_elem e = d->used->ring[d->used_idx % VI_QN];
-        d->used_idx++;
-        struct vi_event ev = d->ev[e.id % VI_QN];
+    unsigned int id, len;
+    while (vq_poll_used(&d->q, &id, &len)) {
+        struct vi_event ev = d->ev[id % VI_QN];
         vi_handle_event(d, &ev);
-        d->avail->ring[d->avail_idx % VI_QN] = (unsigned short)(e.id % VI_QN);
+        d->q.avail->ring[d->q.avail_idx % VI_QN] = (unsigned short)(id % VI_QN);
         __asm__ volatile("dmb sy" ::: "memory");
-        d->avail_idx++;
-        d->avail->idx = d->avail_idx;
+        d->q.avail_idx++;
+        d->q.avail->idx = d->q.avail_idx;
         kicked = 1;
     }
-    if (kicked) r[0x50 / 4] = 0; /* QueueNotify */
+    if (kicked) vq_kick(d->r, 0);
 }
 
-static void vi_init_one(unsigned long base) {
-    volatile unsigned int *r = (volatile unsigned int *)base;
-    if (r[0] != 0x74726976) return;      /* MagicValue "virt" */
-    if (r[0x08 / 4] != 18) return;       /* DeviceID: input */
+static void vi_init_one(volatile unsigned int *r) {
     if (vi_count >= 2) return;
     struct vi_dev *d = &vi_devs[vi_count];
     d->r = r;
-    d->version = (int)r[0x04 / 4];
     d->is_tablet = 0;
     d->is_keyboard = 0;
-    r[0x70 / 4] = 0; /* Status: reset */
-    for (int i = 0; i < 100000 && r[0x70 / 4] != 0; i++) { }
-    r[0x70 / 4] = 1; /* ACKNOWLEDGE */
-    r[0x70 / 4] |= 2; /* DRIVER */
-    if (d->version >= 2) {
-        r[0x24 / 4] = 0; r[0x20 / 4] = 0; /* DriverFeatures word 0: none */
-        r[0x24 / 4] = 1; r[0x20 / 4] = 1; /* word 1: VIRTIO_F_VERSION_1 */
-        r[0x70 / 4] |= 8; /* FEATURES_OK */
-        if (!(r[0x70 / 4] & 8)) { uart_puts("virtio-input: features rejected\n"); return; }
-    }
+    d->version = vmmio_init(r, 0, 1, 0);
+    if (d->version < 0) { uart_puts("virtio-input: features rejected\n"); return; }
     if (vi_setup_queue(d, vq_mem[vi_count]) != 0) {
         uart_puts("virtio-input: no event queue\n");
         return;
     }
     r[0x70 / 4] |= 4; /* DRIVER_OK */
-    r[0x50 / 4] = 0;  /* kick eventq */
+    vq_kick(r, 0);
     char name[64];
     vi_read_name(d, name, sizeof(name));
     d->is_tablet = str_contains(name, "Tablet");
@@ -1593,12 +1774,11 @@ static void vi_init_one(unsigned long base) {
     vi_count++;
 }
 static void vi_init(void) {
-    /* QEMU virt: 32 virtio-mmio transports at 0x0a000000 + 0x200*i
-       (0x200-byte windows, region ends at 0x0a004000; probing past it
-       takes a synchronous external abort). Devices fill from the top
-       slot down, so scan them all and match DeviceID 18 (input). */
-    for (int i = 0; i < 32; i++)
-        vi_init_one(0x0a000000UL + 0x200UL * (unsigned long)i);
+    for (int n = 0; n < 2; n++) {
+        volatile unsigned int *r = vmmio_find_n(18, n); /* DeviceID: input */
+        if (!r) break;
+        vi_init_one(r);
+    }
     if (vi_count == 0) uart_puts("virtio-input: none (UART input only)\n");
 }
 
@@ -1625,10 +1805,7 @@ static unsigned char gpu_qmem[8192] __attribute__((aligned(4096)));
 static unsigned char gpu_req[64] __attribute__((aligned(16)));
 static unsigned char gpu_resp[512] __attribute__((aligned(16)));
 static volatile unsigned int *gpu_r = 0;
-static struct vring_desc *gpu_desc;
-static struct vring_avail *gpu_avail;
-static struct vring_used *gpu_used;
-static unsigned short gpu_avail_idx = 0, gpu_used_idx = 0;
+static struct vq gpu_q;
 static int gpu_active = 0;
 
 static void gpu_put32(unsigned int off, unsigned int v) { *(unsigned int *)(gpu_req + off) = v; }
@@ -1641,79 +1818,37 @@ static int gpu_cmd(unsigned int type, unsigned int req_extra, unsigned int resp_
     for (unsigned int i = 0; i < sizeof(gpu_resp); i++) gpu_resp[i] = 0;
     struct gpu_hdr *h = (struct gpu_hdr *)gpu_req;
     h->type = type; h->flags = 0; h->fence = 0; h->ctx = 0; h->pad = 0;
-    gpu_desc[0].addr = (unsigned long)gpu_req;
-    gpu_desc[0].len = 24 + req_extra;
-    gpu_desc[0].flags = 1; /* NEXT */
-    gpu_desc[0].next = 1;
-    gpu_desc[1].addr = (unsigned long)gpu_resp;
-    gpu_desc[1].len = resp_len;
-    gpu_desc[1].flags = 2; /* WRITE */
-    gpu_desc[1].next = 0;
-    gpu_avail->ring[gpu_avail_idx % GPU_QN] = 0;
+    gpu_q.desc[0].addr = (unsigned long)gpu_req;
+    gpu_q.desc[0].len = 24 + req_extra;
+    gpu_q.desc[0].flags = 1; /* NEXT */
+    gpu_q.desc[0].next = 1;
+    gpu_q.desc[1].addr = (unsigned long)gpu_resp;
+    gpu_q.desc[1].len = resp_len;
+    gpu_q.desc[1].flags = 2; /* WRITE */
+    gpu_q.desc[1].next = 0;
+    gpu_q.avail->ring[gpu_q.avail_idx % GPU_QN] = 0;
     __asm__ volatile("dmb sy" ::: "memory");
-    gpu_avail_idx++;
-    gpu_avail->idx = gpu_avail_idx;
-    gpu_r[0x50 / 4] = 0; /* QueueNotify: controlq */
+    gpu_q.avail_idx++;
+    gpu_q.avail->idx = gpu_q.avail_idx;
+    vq_kick(gpu_r, 0); /* controlq */
     long spin = 0;
+    unsigned int id, len;
     for (;;) {
-        __asm__ volatile("dmb sy" ::: "memory");
-        if (gpu_used->idx != gpu_used_idx) break;
+        if (vq_poll_used(&gpu_q, &id, &len)) break;
         if (++spin > 500000000L) return -1; /* device not answering */
     }
-    gpu_used_idx++;
-    unsigned int isr = gpu_r[0x60 / 4]; /* InterruptStatus */
-    if (isr) gpu_r[0x64 / 4] = isr;    /* InterruptACK */
+    vmmio_ack_irq(gpu_r);
     return (int)((struct gpu_hdr *)gpu_resp)->type;
 }
 
-static int gpu_setup_queue(int version) {
-    volatile unsigned int *r = gpu_r;
-    r[0x30 / 4] = 0; /* QueueSel: controlq */
-    if (r[0x34 / 4] == 0) return -1; /* QueueNumMax */
-    r[0x38 / 4] = GPU_QN; /* QueueNum */
-    unsigned int align = (version == 1) ? r[0x3C / 4] : 4096; /* QueueAlign */
-    if (align == 0) align = 4096;
-    unsigned int avail_off = GPU_QN * 16;
-    unsigned int used_off = avail_off + 6 + 2 * GPU_QN;
-    used_off = (used_off + align - 1) & ~(align - 1);
-    gpu_desc = (struct vring_desc *)gpu_qmem;
-    gpu_avail = (struct vring_avail *)(gpu_qmem + avail_off);
-    gpu_used = (struct vring_used *)(gpu_qmem + used_off);
-    gpu_avail->flags = 0; gpu_avail->idx = 0;
-    gpu_used->flags = 0; gpu_used->idx = 0;
-    gpu_avail_idx = 0; gpu_used_idx = 0;
-    __asm__ volatile("dmb sy" ::: "memory");
-    if (version == 1) {
-        r[0x28 / 4] = 4096; /* GuestPageSize first, as for the input driver */
-        r[0x40 / 4] = (unsigned int)((unsigned long)gpu_qmem / 4096); /* QueuePFN */
-    } else {
-        unsigned long m = (unsigned long)gpu_qmem;
-        unsigned long a = (unsigned long)gpu_avail, u = (unsigned long)gpu_used;
-        r[0x80 / 4] = (unsigned int)m;         r[0x84 / 4] = (unsigned int)(m >> 32);
-        r[0x90 / 4] = (unsigned int)a;         r[0x94 / 4] = (unsigned int)(a >> 32);
-        r[0xA0 / 4] = (unsigned int)u;         r[0xA4 / 4] = (unsigned int)(u >> 32);
-        r[0x44 / 4] = 1; /* QueueReady */
-    }
-    return 0;
-}
-
-static int gpu_init_one(unsigned long base) {
-    volatile unsigned int *r = (volatile unsigned int *)base;
-    if (r[0] != 0x74726976) return -1;   /* MagicValue "virt" */
-    if (r[0x08 / 4] != 16) return -1;    /* DeviceID: GPU */
+static int gpu_init_one(volatile unsigned int *r) {
     gpu_r = r;
-    int version = (int)r[0x04 / 4];
-    r[0x70 / 4] = 0; /* Status: reset */
-    for (int i = 0; i < 100000 && r[0x70 / 4] != 0; i++) { }
-    r[0x70 / 4] = 1; /* ACKNOWLEDGE */
-    r[0x70 / 4] |= 2; /* DRIVER */
-    if (version >= 2) {
-        r[0x24 / 4] = 0; r[0x20 / 4] = 0; /* device features: none (no virgl/edid) */
-        r[0x24 / 4] = 1; r[0x20 / 4] = 1; /* word 1: VIRTIO_F_VERSION_1 */
-        r[0x70 / 4] |= 8; /* FEATURES_OK */
-        if (!(r[0x70 / 4] & 8)) { uart_puts("virtio-gpu: features rejected\n"); return -1; }
+    int version = vmmio_init(r, 0, 1, 0);
+    if (version < 0) { uart_puts("virtio-gpu: features rejected\n"); return -1; }
+    if (vq_setup(r, version, 0, GPU_QN, gpu_qmem, &gpu_q) != 0) {
+        uart_puts("virtio-gpu: no control queue\n");
+        return -1;
     }
-    if (gpu_setup_queue(version) != 0) { uart_puts("virtio-gpu: no control queue\n"); return -1; }
     r[0x70 / 4] |= 4; /* DRIVER_OK */
     int t = gpu_cmd(GPU_CMD_GET_DISPLAY_INFO, 0, 24 + 16 * 24);
     if (t != GPU_RESP_OK_DISPLAY_INFO) { uart_puts("virtio-gpu: no display info\n"); return -1; }
@@ -1760,8 +1895,9 @@ static void disp_flush(void) { if (gpu_active) gpu_flush(); }
 /* Display selection: virtio-gpu first (what Vectras shows), ramfb fallback
    (the desktop-QEMU setup used through stage 8.1). */
 static void display_init(void) {
-    for (int i = 0; i < 32; i++) {
-        if (gpu_init_one(0x0a000000UL + 0x200UL * (unsigned long)i) == 0) {
+    volatile unsigned int *gr = vmmio_find_n(16, 0); /* DeviceID: GPU */
+    if (gr) {
+        if (gpu_init_one(gr) == 0) {
             fb_ready = 1;
             display_name = "virtio-gpu";
             uart_puts("display: virtio-gpu\n");
@@ -1776,6 +1912,421 @@ static void display_init(void) {
     } else {
         display_name = "none";
     }
+}
+
+/* --- milestone 8.7: virtio-blk + NEOFS persistent storage ---
+   Disk layout (block = 4096 bytes = 8 sectors):
+     block 0  superblock   block 1  block bitmap   block 2  root directory
+     block 3+ file data, one contiguous extent per file (max 16 blocks)
+   All on-disk fields are little-endian and serialized byte by byte: with
+   the MMU off every access is Device-nGnRnE, so packed-struct casts of
+   disk data would fault on unaligned fields. Formatting is explicit
+   (the mkfs command) - a blank disk boots into the RAM fallback with a
+   log line saying so, never into a surprise format. */
+#define BLK_QN 16
+#define BLK_F_RO (1u << 5)
+#define BLK_F_FLUSH (1u << 9)
+#define NEOFS_BLOCK 4096u
+#define NEOFS_MAX_BLOCKS 32768u /* one bitmap block covers 128MB */
+static volatile unsigned int *blk_r = 0;
+static struct vq blk_q;
+static unsigned char blk_qmem[8192] __attribute__((aligned(4096)));
+static unsigned long long blk_capacity_sectors = 0;
+static int blk_ro = 0, blk_flush_ok = 0;
+static unsigned char blk_hdr[16] __attribute__((aligned(16)));
+static unsigned char blk_status = 0xFF;
+static unsigned char blk_buf[NEOFS_BLOCK] __attribute__((aligned(4096)));
+
+static int blk_present(void) { return blk_r != 0; }
+static unsigned long blk_capacity_mb(void) {
+    return (unsigned long)(blk_capacity_sectors / 2048);
+}
+
+/* One synchronous block request (4096 bytes) or a flush. Completion is
+   polled with a tick timeout (~2s) plus a spin cap, in case ticks are
+   not advancing yet. Returns 0 on device status OK. */
+static int blk_request(unsigned int type, unsigned long long sector,
+                       unsigned char *data, int data_write) {
+    for (int i = 0; i < 16; i++) blk_hdr[i] = 0;
+    blk_hdr[0] = (unsigned char)type; /* type u32 LE, reserved stays 0 */
+    for (int i = 0; i < 8; i++)
+        blk_hdr[8 + i] = (unsigned char)(sector >> (8 * i));
+    blk_status = 0xFF;
+    int nd = 0;
+    blk_q.desc[nd].addr = (unsigned long)blk_hdr;
+    blk_q.desc[nd].len = 16;
+    blk_q.desc[nd].flags = 1; /* NEXT */
+    blk_q.desc[nd].next = 1;
+    nd++;
+    if (data) {
+        blk_q.desc[nd].addr = (unsigned long)data;
+        blk_q.desc[nd].len = NEOFS_BLOCK;
+        blk_q.desc[nd].flags = (unsigned short)(1 | (data_write ? 0 : 2));
+        blk_q.desc[nd].next = 2;
+        nd++;
+    }
+    blk_q.desc[nd].addr = (unsigned long)&blk_status;
+    blk_q.desc[nd].len = 1;
+    blk_q.desc[nd].flags = 2; /* WRITE */
+    blk_q.desc[nd].next = 0;
+    blk_q.avail->ring[blk_q.avail_idx % BLK_QN] = 0;
+    __asm__ volatile("dmb sy" ::: "memory");
+    blk_q.avail_idx++;
+    blk_q.avail->idx = blk_q.avail_idx;
+    vq_kick(blk_r, 0);
+    unsigned long deadline = ticks + 2 * TICK_HZ;
+    long spin = 0;
+    unsigned int id, len;
+    for (;;) {
+        if (vq_poll_used(&blk_q, &id, &len)) break;
+        if (ticks > deadline || ++spin > 500000000L) return -1;
+    }
+    vmmio_ack_irq(blk_r);
+    return blk_status == 0 ? 0 : -1;
+}
+static int blk_read_block(unsigned int block, unsigned char *buf) {
+    if (!blk_r || (unsigned long long)(block + 1) * 8 > blk_capacity_sectors)
+        return -1;
+    return blk_request(0, (unsigned long long)block * 8, buf, 0); /* IN */
+}
+static int blk_write_block(unsigned int block, unsigned char *buf) {
+    if (!blk_r || blk_ro ||
+        (unsigned long long)(block + 1) * 8 > blk_capacity_sectors)
+        return -1;
+    return blk_request(1, (unsigned long long)block * 8, buf, 1); /* OUT */
+}
+static int blk_flush(void) {
+    if (!blk_r) return -1;
+    if (!blk_flush_ok) return 0; /* logged at init: weaker guarantee */
+    return blk_request(4, 0, 0, 0); /* FLUSH */
+}
+
+static void blk_init(void) {
+    volatile unsigned int *r = vmmio_find_n(2, 0); /* DeviceID: block */
+    if (!r) {
+        uart_puts("virtio-blk: none\n");
+        return;
+    }
+    unsigned int got = 0;
+    int version = vmmio_init(r, BLK_F_FLUSH, 1, &got);
+    if (version < 0) {
+        uart_puts("virtio-blk: features rejected\n");
+        return;
+    }
+    blk_r = r;
+    blk_ro = (got & BLK_F_RO) != 0;
+    /* RO is a device property, not a feature to accept: re-read offered. */
+    r[0x14 / 4] = 0;
+    blk_ro = (r[0x10 / 4] & BLK_F_RO) != 0;
+    blk_flush_ok = (got & BLK_F_FLUSH) != 0;
+    if (vq_setup(r, version, 0, BLK_QN, blk_qmem, &blk_q) != 0) {
+        uart_puts("virtio-blk: no queue\n");
+        blk_r = 0;
+        return;
+    }
+    r[0x70 / 4] |= 4; /* DRIVER_OK */
+    /* capacity: u64 in 512-byte sectors at config offset 0, read as two
+       aligned 32-bit halves. */
+    unsigned int lo = *(volatile unsigned int *)((unsigned long)r + 0x100);
+    unsigned int hi = *(volatile unsigned int *)((unsigned long)r + 0x104);
+    blk_capacity_sectors = ((unsigned long long)hi << 32) | lo;
+    uart_puts("virtio-blk: ");
+    uart_putnum(blk_capacity_mb());
+    uart_puts(" MB");
+    if (blk_ro) uart_puts(" read-only");
+    if (!blk_flush_ok) uart_puts(" (no FLUSH: persistence not guaranteed)");
+    uart_puts("\n");
+}
+
+/* --- NEOFS --- */
+struct neofs_dirent {
+    int used;
+    char name[FS_NAME_MAX];
+    unsigned int size, start, count, generation, checksum;
+};
+static struct neofs_dirent neofs_dir[FS_MAX_FILES];
+static unsigned char neofs_bitmap[NEOFS_BLOCK];
+static unsigned int neofs_total_blocks = 0;
+static unsigned int neofs_generation = 0;
+
+static void put32(unsigned char *b, unsigned int off, unsigned int v) {
+    for (int i = 0; i < 4; i++) b[off + i] = (unsigned char)(v >> (8 * i));
+}
+static unsigned int get32(const unsigned char *b, unsigned int off) {
+    unsigned int v = 0;
+    for (int i = 3; i >= 0; i--) v = (v << 8) | b[off + i];
+    return v;
+}
+static unsigned int fnv1a(const unsigned char *b, unsigned long n) {
+    unsigned int h = 2166136261u;
+    for (unsigned long i = 0; i < n; i++) {
+        h ^= b[i];
+        h *= 16777619u;
+    }
+    return h;
+}
+static int neofs_bit(unsigned int block) {
+    return (neofs_bitmap[block / 8] >> (block % 8)) & 1;
+}
+static void neofs_set_bit(unsigned int block, int v) {
+    if (v) neofs_bitmap[block / 8] |= (unsigned char)(1u << (block % 8));
+    else neofs_bitmap[block / 8] &= (unsigned char)~(1u << (block % 8));
+}
+static int neofs_sync_bitmap(void) {
+    if (blk_write_block(1, neofs_bitmap) != 0) return -1;
+    return blk_flush();
+}
+static int neofs_sync_dir(void) {
+    for (int i = 0; i < (int)NEOFS_BLOCK; i++) blk_buf[i] = 0;
+    for (int i = 0; i < FS_MAX_FILES; i++) {
+        unsigned char *e = blk_buf + i * 128;
+        struct neofs_dirent *d = &neofs_dir[i];
+        e[0] = d->used ? 1 : 0;
+        for (int j = 0; j < FS_NAME_MAX && d->name[j]; j++) e[1 + j] = (unsigned char)d->name[j];
+        put32(e, 29, d->size);
+        put32(e, 33, d->start);
+        put32(e, 37, d->count);
+        put32(e, 41, d->generation);
+        put32(e, 45, d->checksum);
+    }
+    if (blk_write_block(2, blk_buf) != 0) return -1;
+    return blk_flush();
+}
+static int neofs_write_super(void) {
+    for (int i = 0; i < (int)NEOFS_BLOCK; i++) blk_buf[i] = 0;
+    const char *magic = "NEOFS1";
+    for (int i = 0; i < 6; i++) blk_buf[i] = (unsigned char)magic[i];
+    put32(blk_buf, 8, 1);                 /* version */
+    put32(blk_buf, 12, NEOFS_BLOCK);      /* block_size */
+    put32(blk_buf, 16, neofs_total_blocks);
+    put32(blk_buf, 20, 1);                /* bitmap_block */
+    put32(blk_buf, 24, 2);                /* dir_block */
+    put32(blk_buf, 28, neofs_generation);
+    put32(blk_buf, 32, fnv1a(blk_buf, 32));
+    if (blk_write_block(0, blk_buf) != 0) return -1;
+    return blk_flush();
+}
+
+/* Mount if a valid NEOFS is present. Every failure path says why and
+   leaves the RAM fallback in charge; nothing is formatted here. */
+static int neofs_mount(void) {
+    if (!blk_r) {
+        uart_puts("neofs: no disk, RAM fs\n");
+        return -1;
+    }
+    if (blk_read_block(0, blk_buf) != 0) {
+        uart_puts("neofs: superblock read failed, RAM fs\n");
+        return -1;
+    }
+    const char *magic = "NEOFS1";
+    int magic_ok = 1;
+    for (int i = 0; i < 6; i++) if (blk_buf[i] != (unsigned char)magic[i]) magic_ok = 0;
+    if (!magic_ok || blk_buf[6] != 0 || blk_buf[7] != 0) {
+        uart_puts("neofs: blank (no magic), RAM fs; 'mkfs' to format\n");
+        return -1;
+    }
+    unsigned int version = get32(blk_buf, 8);
+    unsigned int block_size = get32(blk_buf, 12);
+    unsigned int total = get32(blk_buf, 16);
+    unsigned int bitmap_block = get32(blk_buf, 20);
+    unsigned int dir_block = get32(blk_buf, 24);
+    unsigned int generation = get32(blk_buf, 28);
+    unsigned int checksum = get32(blk_buf, 32);
+    unsigned long long disk_blocks = blk_capacity_sectors / 8;
+    if (version != 1 || block_size != NEOFS_BLOCK || bitmap_block != 1 ||
+        dir_block != 2 || total < 3 || total > NEOFS_MAX_BLOCKS ||
+        (unsigned long long)total > disk_blocks ||
+        checksum != fnv1a(blk_buf, 32)) {
+        uart_puts("neofs: corrupt (bad checksum/range), RAM fs\n");
+        return -1;
+    }
+    if (blk_read_block(1, neofs_bitmap) != 0 ||
+        blk_read_block(2, blk_buf) != 0) {
+        uart_puts("neofs: metadata read failed, RAM fs\n");
+        return -1;
+    }
+    for (int i = 0; i < FS_MAX_FILES; i++) {
+        unsigned char *e = blk_buf + i * 128;
+        struct neofs_dirent *d = &neofs_dir[i];
+        d->used = e[0] ? 1 : 0;
+        int j = 0;
+        for (; j < FS_NAME_MAX - 1 && e[1 + j]; j++) d->name[j] = (char)e[1 + j];
+        d->name[j] = 0;
+        d->size = get32(e, 29);
+        d->start = get32(e, 33);
+        d->count = get32(e, 37);
+        d->generation = get32(e, 41);
+        d->checksum = get32(e, 45);
+        if (!d->used) continue;
+        unsigned int want = (d->size + NEOFS_BLOCK - 1) / NEOFS_BLOCK;
+        if (!fs_name_ok(d->name) || d->size > FS_MAX_PAGES * NEOFS_BLOCK ||
+            d->count != want || (want && (d->start < 3 ||
+            d->start + d->count > total || d->start + d->count < d->start))) {
+            uart_puts("neofs: corrupt (bad directory entry), RAM fs\n");
+            return -1;
+        }
+    }
+    neofs_total_blocks = total;
+    neofs_generation = generation;
+    fs_backend = FS_NEOFS;
+    uart_puts("neofs: mounted ");
+    uart_putnum(total * NEOFS_BLOCK / (1024 * 1024));
+    uart_puts(" MB, ");
+    uart_putnum((unsigned long)neofs_count());
+    uart_puts(" files\n");
+    return 0;
+}
+
+/* Explicit format only. Refuses when already mounted (the shell checks
+   that too) so a stray mkfs cannot wipe a live filesystem. */
+static int neofs_mkfs(void) {
+    if (fs_backend == FS_NEOFS) return -2;
+    if (!blk_r) return -1;
+    if (blk_ro) return -3;
+    unsigned long long disk_blocks = blk_capacity_sectors / 8;
+    if (disk_blocks < 4) return -1;
+    neofs_total_blocks = disk_blocks > NEOFS_MAX_BLOCKS
+                             ? NEOFS_MAX_BLOCKS
+                             : (unsigned int)disk_blocks;
+    neofs_generation++;
+    for (int i = 0; i < (int)NEOFS_BLOCK; i++) neofs_bitmap[i] = 0;
+    neofs_set_bit(0, 1);
+    neofs_set_bit(1, 1);
+    neofs_set_bit(2, 1);
+    for (int i = 0; i < FS_MAX_FILES; i++) {
+        neofs_dir[i].used = 0;
+        neofs_dir[i].name[0] = 0;
+        neofs_dir[i].size = neofs_dir[i].start = neofs_dir[i].count = 0;
+        neofs_dir[i].generation = neofs_dir[i].checksum = 0;
+    }
+    /* Directory and bitmap first, superblock last: a crash mid-format
+       leaves a disk that still does not mount, not a half-valid one. */
+    if (neofs_sync_dir() != 0) return -1;
+    if (neofs_sync_bitmap() != 0) return -1;
+    if (neofs_write_super() != 0) return -1;
+    fs_backend = FS_NEOFS;
+    uart_puts("neofs: formatted ");
+    uart_putnum(neofs_total_blocks * NEOFS_BLOCK / (1024 * 1024));
+    uart_puts(" MB\n");
+    return 0;
+}
+
+static int neofs_find(const char *name) {
+    if (!name[0]) return -1;
+    for (int i = 0; i < FS_MAX_FILES; i++)
+        if (neofs_dir[i].used && streq(neofs_dir[i].name, name)) return i;
+    return -1;
+}
+static int neofs_count(void) {
+    int n = 0;
+    for (int i = 0; i < FS_MAX_FILES; i++) if (neofs_dir[i].used) n++;
+    return n;
+}
+static int neofs_entry(int idx, char *name, unsigned long *size) {
+    if (idx < 0 || idx >= FS_MAX_FILES || !neofs_dir[idx].used) return 0;
+    int j = 0;
+    for (; j < FS_NAME_MAX - 1 && neofs_dir[idx].name[j]; j++)
+        name[j] = neofs_dir[idx].name[j];
+    name[j] = 0;
+    *size = neofs_dir[idx].size;
+    return 1;
+}
+static int neofs_read(int idx, unsigned long off, char *buf, unsigned long len) {
+    if (idx < 0 || idx >= FS_MAX_FILES || !neofs_dir[idx].used) return -1;
+    struct neofs_dirent *d = &neofs_dir[idx];
+    if (off >= d->size) return 0;
+    if (len > d->size - off) len = d->size - off;
+    unsigned long done = 0;
+    while (done < len) {
+        unsigned long o = off + done;
+        unsigned int block = d->start + (unsigned int)(o / NEOFS_BLOCK);
+        unsigned int within = (unsigned int)(o % NEOFS_BLOCK);
+        if (blk_read_block(block, blk_buf) != 0) return -1;
+        unsigned long chunk = NEOFS_BLOCK - within;
+        if (chunk > len - done) chunk = len - done;
+        for (unsigned long i = 0; i < chunk; i++) buf[done + i] = (char)blk_buf[within + i];
+        done += chunk;
+    }
+    return (int)len;
+}
+static int neofs_alloc_blocks(unsigned int n) {
+    if (n == 0) return 0;
+    unsigned int run = 0, run_start = 0;
+    for (unsigned int b = 3; b < neofs_total_blocks; b++) {
+        if (!neofs_bit(b)) {
+            if (run == 0) run_start = b;
+            if (++run == n) {
+                for (unsigned int i = 0; i < n; i++) neofs_set_bit(run_start + i, 1);
+                return (int)run_start;
+            }
+        } else {
+            run = 0;
+        }
+    }
+    return -1;
+}
+static void neofs_free_blocks(unsigned int start, unsigned int n) {
+    for (unsigned int i = 0; i < n; i++) neofs_set_bit(start + i, 0);
+}
+/* Commit order, so a crash always leaves either the old file or the new
+   one, never a directory pointing at unwritten data:
+     data blocks -> flush -> bitmap (new extent marked) -> flush ->
+     directory (new entry visible) -> flush -> free old -> bitmap -> flush.
+   Marking the bitmap before the directory matters: the other order can
+   leave a live file whose blocks look free after a crash. */
+static int neofs_write_all(const char *name, const char *data, unsigned long len) {
+    if (blk_ro) return -1;
+    int idx = neofs_find(name);
+    int is_new = idx < 0;
+    if (is_new) {
+        for (int i = 0; i < FS_MAX_FILES; i++)
+            if (!neofs_dir[i].used) { idx = i; break; }
+        if (idx < 0) return -1;
+    }
+    unsigned int count = (unsigned int)((len + NEOFS_BLOCK - 1) / NEOFS_BLOCK);
+    int start = neofs_alloc_blocks(count);
+    if (count && start < 0) return -1;
+    for (unsigned int b = 0; b < count; b++) {
+        for (int i = 0; i < (int)NEOFS_BLOCK; i++) blk_buf[i] = 0;
+        unsigned long base = (unsigned long)b * NEOFS_BLOCK;
+        unsigned long chunk = len - base;
+        if (chunk > NEOFS_BLOCK) chunk = NEOFS_BLOCK;
+        for (unsigned long i = 0; i < chunk; i++) blk_buf[i] = (unsigned char)data[base + i];
+        if (blk_write_block((unsigned int)start + b, blk_buf) != 0) return -1;
+    }
+    if (blk_flush() != 0) return -1;
+    if (neofs_sync_bitmap() != 0) return -1;
+    struct neofs_dirent old = neofs_dir[idx];
+    struct neofs_dirent *d = &neofs_dir[idx];
+    d->used = 1;
+    int j = 0;
+    for (; j < FS_NAME_MAX - 1 && name[j]; j++) d->name[j] = name[j];
+    d->name[j] = 0;
+    d->size = (unsigned int)len;
+    d->start = count ? (unsigned int)start : 0;
+    d->count = count;
+    d->generation = old.generation + 1;
+    d->checksum = fnv1a((const unsigned char *)data, len);
+    if (neofs_sync_dir() != 0) { neofs_dir[idx] = old; return -1; }
+    if (!is_new && old.count) {
+        neofs_free_blocks(old.start, old.count);
+        if (neofs_sync_bitmap() != 0) return -1;
+    }
+    return 0;
+}
+static int neofs_delete(int idx) {
+    if (blk_ro) return -1;
+    if (idx < 0 || idx >= FS_MAX_FILES || !neofs_dir[idx].used) return -1;
+    struct neofs_dirent old = neofs_dir[idx];
+    neofs_dir[idx].used = 0;
+    neofs_dir[idx].size = 0;
+    neofs_dir[idx].count = 0;
+    if (neofs_sync_dir() != 0) { neofs_dir[idx] = old; return -1; }
+    if (old.count) {
+        neofs_free_blocks(old.start, old.count);
+        if (neofs_sync_bitmap() != 0) return -1;
+    }
+    return 0;
 }
 
 /* --- GUI main loop --- */
@@ -1815,7 +2366,8 @@ void kernel_main(void) {
     mem_init();
     mem_selftest();
     sched_init();
-    fs_seed_all();
+    blk_init();
+    if (neofs_mount() != 0) fs_seed_all(); /* RAM fallback only */
     display_init();
     if (fb_ready) gui_main(); /* returns when UART ESC is pressed */
     draw_scene();

@@ -48,7 +48,17 @@ run-gui: kernel.elf
 	  -device ramfb -device virtio-tablet-device -device virtio-keyboard-device \
 	  -display vnc=:99 -serial mon:stdio -kernel kernel.elf
 
+# NEOFS disk: virtio-blk-device is the mmio transport (virtio-blk-pci
+# would be PCI, which this kernel does not scan).
+disk.img:
+	qemu-img create -f raw disk.img 16M
+
+run-disk: kernel.elf disk.img
+	qemu-system-aarch64 -machine virt -cpu cortex-a57 -m 128 -nographic \
+	  -nic none -drive if=none,id=hd,file=disk.img,format=raw \
+	  -device virtio-blk-device,drive=hd -kernel kernel.elf
+
 clean:
 	rm -f $(OBJS) kernel.elf
 
-.PHONY: all run run-gui clean
+.PHONY: all run run-gui run-disk clean
