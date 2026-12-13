@@ -165,7 +165,7 @@ export default async function handler(req, res) {
   if (!caller) {
     res.setHeader('WWW-Authenticate', 'Bearer');
     return res.status(401).json({
-      error: 'unauthorized',
+      error: 'session_unauthorized',
       message: '로그인이 필요합니다. 사이트에서 로그인한 뒤 다시 시도해 주세요.'
     });
   }
