@@ -70,7 +70,8 @@ AI_BASE_URL = _env("AI_BASE_URL") or DEFAULT_BASE_URL
 UPSTREAM_API_KEY = _env("AI_API_KEY")
 UPSTREAM_MODEL = _env("AI_MODEL") or DEFAULT_UPSTREAM_MODEL
 TIMEOUT = _int("AI_TIMEOUT", 50)
-MAX_TOKENS = _int("AI_MAX_TOKENS", 0) or None
+MAX_TOKENS = min(_int("AI_MAX_TOKENS", 256) or 256, 256)
+LAMBDA_BASE_URL = _env("AI_LAMBDA_URL") or "https://ronlqjumlohbiku5rb3sluxmqm0bnyht.lambda-url.ap-southeast-2.on.aws/v1"
 TEMPERATURE = _float("AI_TEMPERATURE")
 REASONING_EFFORT = _env("AI_REASONING_EFFORT")
 RATE_LIMIT = _int("NEO_RATE_LIMIT", 40)
@@ -193,21 +194,31 @@ def valid_messages(raw):
 
 
 def providers(model_id):
-    """Primary upstream first, then the configured fallbacks."""
+    """Lambda first for Neo-1 Plus, then Ollama primary and fallbacks."""
     primary = {
         "base_url": AI_BASE_URL,
         "model": MODELS.get(model_id, UPSTREAM_MODEL),
         "api_key": UPSTREAM_API_KEY,
+        "backend": "ollama" if _is_local(AI_BASE_URL) else "upstream",
     }
-    return [primary] + [dict(item) for item in FALLBACKS]
+    ordered = []
+    if model_id == "neo-1-plus" and LAMBDA_BASE_URL.startswith(("http://", "https://")):
+        ordered.append({
+            "base_url": LAMBDA_BASE_URL.rstrip("/"),
+            "model": "neo-1-plus",
+            "api_key": "",
+            "backend": "lambda",
+        })
+    ordered.append(primary)
+    ordered.extend({**item, "backend": "fallback"} for item in FALLBACKS)
+    return ordered
 
 
 def _payload(model, messages):
     body = {"model": model, "messages": messages, "stream": False}
     if TEMPERATURE is not None:
         body["temperature"] = TEMPERATURE
-    if MAX_TOKENS:
-        body["max_tokens"] = MAX_TOKENS
+    body["max_tokens"] = min(MAX_TOKENS or 256, 256)
     if REASONING_EFFORT:
         body["reasoning_effort"] = REASONING_EFFORT
     return body
@@ -253,7 +264,7 @@ def ask(provider, messages):
     return reply_text(body)
 
 
-def generate(model_id, messages):
+def generate_with_backend(model_id, messages):
     """Ask every configured upstream in order and return the first real answer.
 
     Raises UpstreamError when no upstream produced usable text; KeyError for an
@@ -270,7 +281,7 @@ def generate(model_id, messages):
             text = ask(provider, messages)
         except HTTPError as exc:
             last = UpstreamError(_http_code(exc.code), exc.code)
-            if exc.code in (429, 500, 502, 503, 504):
+            if provider.get("backend") == "lambda" or exc.code in (429, 500, 502, 503, 504):
                 continue
             raise last
         except (URLError, TimeoutError, OSError):
@@ -280,9 +291,13 @@ def generate(model_id, messages):
             last = UpstreamError("bad_upstream_response")
             continue
         if text:
-            return text
+            return text, provider.get("backend", "upstream")
         last = UpstreamError("empty_reply")
     raise last
+
+
+def generate(model_id, messages):
+    return generate_with_backend(model_id, messages)[0]
 
 
 def _http_code(status):
@@ -384,12 +399,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         started = time.monotonic()
         try:
-            reply = generate(model, messages)
+            reply, backend = generate_with_backend(model, messages)
             self._json(
                 200,
                 {
                     "reply": reply,
                     "model": model,
+                    "backend": backend,
+                    "max_tokens": min(MAX_TOKENS or 256, 256),
                     "upstream_model": MODELS.get(model, UPSTREAM_MODEL),
                     "elapsed": round(time.monotonic() - started, 2),
                 },

@@ -297,7 +297,7 @@ class HandlerTests(unittest.TestCase):
         self.assertEqual((status, body["error"]), (400, "bad_messages"))
 
     def test_chat_returns_the_reply_and_the_upstream_model(self):
-        with mock.patch.object(neo_ai, "generate", return_value="안녕"):
+        with mock.patch.object(neo_ai, "generate_with_backend", return_value=("안녕", "lambda")):
             status, body = self.request(
                 "POST", "/chat", {"model": neo_ai.DEFAULT_MODEL, "messages": [{"role": "user", "content": "hi"}]}
             )
@@ -313,7 +313,7 @@ class HandlerTests(unittest.TestCase):
             (neo_ai.UpstreamError("backend_unreachable"), 502),
         ]
         for error, expected in cases:
-            with mock.patch.object(neo_ai, "generate", side_effect=error):
+            with mock.patch.object(neo_ai, "generate_with_backend", side_effect=error):
                 status, _ = self.request(
                     "POST", "/chat", {"model": neo_ai.DEFAULT_MODEL, "messages": [{"role": "user", "content": "hi"}]}
                 )
