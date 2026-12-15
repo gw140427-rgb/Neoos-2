@@ -216,7 +216,7 @@ html:has([data-neo-auth-banned]:not([hidden])) .authbar:not([hidden]){display:fl
           <li data-i18n="emu_li3">약 120MB · 폰에 설치하면 바로 실행</li>
         </ul>
         <div class="actions">
-          <a class="btn primary" href="https://github.com/gw140427-rgb/NeoEmu/releases/download/v1.0.2-neo/NeoEmu-1.0.2-neo-app.aemu.plus.apk" target="_blank" rel="noopener">⬇ APK 받기</a>
+          <a class="btn primary" href="https://github.com/gw140427-rgb/NeoEmu/releases/download/v1.0.2-neo/NeoEmu-1.0.2-neo-app.aemu.plus.apk" target="_blank" rel="noopener" data-i18n="dl_apk">⬇ APK 받기</a>
           <a class="btn ghost" href="https://github.com/gw140427-rgb/NeoEmu/releases" target="_blank" rel="noopener" data-i18n="rel_link">릴리스 노트</a>
         </div>
       </article>
@@ -234,7 +234,7 @@ html:has([data-neo-auth-banned]:not([hidden])) .authbar:not([hidden]){display:fl
           <li data-i18n="vm_li3">약 50MB · QEMU 기반</li>
         </ul>
         <div class="actions">
-          <a class="btn primary" href="https://github.com/gw140427-rgb/Vectras-VM-Android/releases/download/v1.0.2/NeoVM-1.0.2.apk" target="_blank" rel="noopener">⬇ APK 받기</a>
+          <a class="btn primary" href="https://github.com/gw140427-rgb/Vectras-VM-Android/releases/download/v1.0.2/NeoVM-1.0.2.apk" target="_blank" rel="noopener" data-i18n="dl_apk">⬇ APK 받기</a>
           <a class="btn ghost" href="https://github.com/gw140427-rgb/Vectras-VM-Android/releases" target="_blank" rel="noopener" data-i18n="rel_link">릴리스 노트</a>
         </div>
       </article>
@@ -346,7 +346,7 @@ html:has([data-neo-auth-banned]:not([hidden])) .authbar:not([hidden]){display:fl
         <span class="cta"><span data-i18n="proj_neoos_cta">설치 안내 보기</span> <span class="arrow">→</span></span>
       </a>
       <a class="proj" href="https://github.com/gw140427-rgb/neoos-classic" target="_blank" rel="noopener">
-        <h3>◈ 전시관 <span class="tag">archive</span></h3>
+        <h3 data-i18n="proj_archive_h">◈ 전시관 <span class="tag">archive</span></h3>
         <p data-i18n="proj_archive">10월의 첫 판부터 지금까지, 지나온 화면을 모아 둔 곳.</p>
         <span class="cta"><span data-i18n="proj_cta">GitHub에서 보기</span> <span class="arrow">→</span></span>
       </a>
@@ -406,7 +406,7 @@ html:has([data-neo-auth-banned]:not([hidden])) .authbar:not([hidden]){display:fl
     emu_li1: "A fork of AEmulator Plus that fixes Samsung firmware booting (S9 and A55 first)",
     emu_li2: "Targets Android 18 (API 38) · Mali driver and importer fixes",
     emu_li3: "About 120MB · install on your phone and run",
-    rel_link: "Release notes",
+    rel_link: "Release notes", dl_apk: "⬇ Download APK",
     vm_sub: "A PC and Linux virtual machine app for Android",
     vm_li1: "A fork of Vectras VM — store, ads and promo links removed",
     vm_li2: "Snapshots · auto boot · one-tap SSH · OS presets",
@@ -446,6 +446,7 @@ html:has([data-neo-auth-banned]:not([hidden])) .authbar:not([hidden]){display:fl
     proj_neoos: "The OS project built from the kernel up. Install images and past releases are here.",
     proj_neoos_cta: "Install guide",
     proj_archive: "From the first October build to today — the screens it went through.",
+    proj_archive_h: '◈ Archive <span class="tag">archive</span>',
     proj_cta: "View on GitHub",
     proj_gh: "Every NeoEmu · NeoVM · ask-cli · NeoOS repository.",
     foot_mid: '2 APKs · 2 browser apps · <a href="https://github.com/gw140427-rgb/Neoos-2" target="_blank" rel="noopener">GitHub</a>',
