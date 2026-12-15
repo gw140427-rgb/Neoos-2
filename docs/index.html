@@ -48,7 +48,11 @@ header.top{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;margin-b
 .moremenu a:hover{background:#141b31;color:#fff}
 @media(max-width:600px){.moremenu{position:static;box-shadow:none;margin-top:8px;width:100%}}
 .topright{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-left:auto}
-.authbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.authbar{display:none;align-items:center;gap:7px;flex-wrap:wrap}
+/* 첫 화면 잡음을 줄이려고, 홈에서는 로그인한 사람에게만 계정/로그아웃을 보여 준다.
+ * (로그인 자체는 서버가 필요한 /cloud · /ai 에서 한다) */
+html:has([data-neo-auth-user]:not([hidden])) .authbar:not([hidden]),
+html:has([data-neo-auth-banned]:not([hidden])) .authbar:not([hidden]){display:flex}
 .authbar[hidden]{display:none}
 .authbtn{font:inherit;font-size:.8rem;font-weight:700;color:var(--text);border:1px solid var(--line);background:#0a0e1bcc;padding:8px 12px;border-radius:999px;cursor:pointer;transition:.15s}
 .authbtn:hover{border-color:#3d4a70}
