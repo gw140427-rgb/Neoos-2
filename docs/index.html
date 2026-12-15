@@ -93,7 +93,7 @@ html:has([data-neo-auth-banned]:not([hidden])) .authbar:not([hidden]){display:fl
 @media(min-width:760px){.grid.two{grid-template-columns:repeat(2,1fr)}}
 @media(min-width:980px){.grid.three{grid-template-columns:repeat(3,1fr)}}
 
-.app{--accent:linear-gradient(90deg,#7c3aed,#22d3ee);--glow:#7c3aed22;position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:20px;padding:20px;background:linear-gradient(180deg,#0e1324e6,#0a0e1ae6);overflow:hidden;transition:transform .18s,border-color .18s,box-shadow .18s}
+.app{--accent:linear-gradient(90deg,#7c3aed,#22d3ee);--glow:#7c3aed22;position:relative;display:flex;flex-direction:column;text-decoration:none;border:1px solid var(--line);border-radius:20px;padding:20px;background:linear-gradient(180deg,#0e1324e6,#0a0e1ae6);overflow:hidden;transition:transform .18s,border-color .18s,box-shadow .18s}
 .app::before{content:"";position:absolute;inset:-1px -1px auto -1px;height:3px;background:var(--accent,linear-gradient(90deg,#7c3aed,#22d3ee));opacity:.9}
 .app::after{content:"";position:absolute;right:-40px;top:-40px;width:160px;height:160px;border-radius:50%;background:var(--glow,#7c3aed22);filter:blur(30px);pointer-events:none}
 .app:hover{transform:translateY(-3px);border-color:#3c4a72;box-shadow:0 20px 46px #0008}
