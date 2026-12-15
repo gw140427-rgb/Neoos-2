@@ -225,9 +225,16 @@ input:disabled,select:disabled{opacity:.55}
 
   <!-- 로그인 안내 (미로그인 시 서버 목록 대신 표시) -->
   <section class="card" id="authGate" hidden aria-labelledby="authGateTitle">
-    <h2 id="authGateTitle">🔐 먼저 로그인해 주세요</h2>
-    <p class="muted" style="margin:0">오른쪽 위 <b>로그인</b> 버튼을 누르면 GitHub·Google 계정이나 이메일로 바로 시작할 수 있어요. 로그인하면 내 서버 목록·만들기·터미널이 열려요.</p>
-    <p class="hint" style="margin-top:8px">로그인 버튼이 보이지 않으면 페이지를 새로고침해 주세요.</p>
+    <h2 id="authGateTitle">🔐 로그인하면 콘솔이 열려요</h2>
+    <p class="muted" style="margin:0">오른쪽 위 <b>로그인</b> 버튼을 누르면 GitHub·Google 계정이나 이메일로 바로 시작할 수 있어요.</p>
+    <ul class="glist" style="margin-top:12px">
+      <li><b>내 가상 서버 목록</b><small>켜기 · 끄기 · 다시 시작 · 30분 연장 · 삭제</small></li>
+      <li><b>새 서버 만들기</b><small>Alpine·Debian·Ubuntu 중에 골라 무료 슬롯(1 vCPU · 512MB RAM)으로 시작</small></li>
+      <li><b>웹 터미널</b><small>브라우저에서 서버에 바로 접속</small></li>
+    </ul>
+    <p class="hint" style="margin-top:10px">이 콘솔은 만든 사람의 휴대폰 한 대에 붙어 있어요. 폰이 꺼져 있으면 로그인해도 화면이 <b>연습 모드</b>로 바뀌어서, 버튼 동작을 그대로 눌러볼 수 있어요.</p>
+    <p class="hint">로그인 없이 바로 써보고 싶다면 <a href="/" style="color:#9ad8ff">홈에 있는 APK·브라우저 앱</a>이 서버와 상관없이 동작해요.</p>
+    <p class="hint">로그인 버튼이 보이지 않으면 페이지를 새로고침해 주세요.</p>
   </section>
 
   <!-- 요약 -->
@@ -712,7 +719,7 @@ function renderAuthGate(){
   // 로그인 여부를 확인하는 동안에는 아무 안내도 띄우지 않는다(깜빡임 방지).
   if(gate)gate.hidden=!known||loggedIn;
   const gateTitle=$('authGateTitle');
-  if(gateTitle)gateTitle.textContent=banned?'정지된 계정이에요':'🔐 먼저 로그인해 주세요';
+  if(gateTitle)gateTitle.textContent=banned?'정지된 계정이에요':'🔐 로그인하면 콘솔이 열려요';
   const instCard=$('instancesCard');
   if(instCard)instCard.hidden=!loggedIn;
   const deployCard=$('deployCard');

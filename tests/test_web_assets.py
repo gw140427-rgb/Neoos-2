@@ -63,12 +63,32 @@ class PortalTests(unittest.TestCase):
         for path in ("/cloud", "/editor", "/game", "/ai"):
             self.assertIn('href="%s"' % path, self.html)
 
-    def test_portal_is_a_clean_four_card_hub(self):
-        self.assertIn("NeoOS Cloud", self.html)
-        self.assertIn("CapCut Studio", self.html)
-        self.assertIn("콩밥 먹기", self.html)
-        self.assertIn("Neo AI 채팅", self.html)
-        self.assertEqual(self.html.count('class="app '), 4)
+    def test_portal_is_a_hub_of_what_actually_works(self):
+        # 첫 화면은 "지금 바로 쓸 수 있는 것"부터: APK 3종 + 브라우저 앱 2종, 그리고 실험실 2종.
+        for name in ("NeoEmu", "NeoVM", "ask-cli", "CapCut Studio", "콩밥 먹기", "NeoOS Cloud", "Neo AI 채팅"):
+            self.assertIn(name, self.html)
+        self.assertIn("지금 바로 써볼 수 있는 프로젝트", self.html)
+        self.assertEqual(self.html.count('class="app '), 7)
+        self.assertEqual(
+            self.html.count('class="app cloud lab"') + self.html.count('class="app ai lab"'), 2,
+            "서버 연동 프로젝트는 실험실 카드 2개로만 남는다",
+        )
+
+    def test_portal_never_advertises_an_outage_on_the_first_screen(self):
+        # 서버가 꺼져 있어도 첫 방문자가 "고장 난 사이트"라고 읽지 않게 한다.
+        self.assertNotIn("일부 장애", self.html)
+        self.assertNotIn("/api/status", self.html)
+        self.assertIn("실험실", self.html)
+
+    def test_portal_offers_direct_downloads_and_the_ask_cli_one_liner(self):
+        self.assertIn("curl -fsSL https://raw.githubusercontent.com/gw140427-rgb/ask-cli/main/install.sh | bash", self.html)
+        self.assertIn('data-copy="curl -fsSL', self.html)
+        for url in (
+            "https://github.com/gw140427-rgb/NeoEmu/releases/download/",
+            "https://github.com/gw140427-rgb/Vectras-VM-Android/releases/download/",
+            "https://github.com/gw140427-rgb/ask-cli",
+        ):
+            self.assertIn(url, self.html, url)
 
     def test_removed_legacy_sections(self):
         lowered = self.html.lower()
