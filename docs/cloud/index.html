@@ -1045,9 +1045,9 @@ async function apiFetch(path,options){
     }catch(e){}
   }
   const controller=new AbortController();
-  // 폰 백엔드는 도커 통계를 모으느라 응답에 10초 넘게 걸릴 수 있다.
+  // 폰 백엔드는 LXC 통계를 모으느라 응답에 10초 넘게 걸릴 수 있다.
   // 예전 7초 제한은 백엔드가 건강해도 매번 시간 초과로 끊어 버렸다.
-  // 목록 조회는 30초면 되지만, 만들기·재시작처럼 도커 작업 자체가 긴
+  // 목록 조회는 30초면 되지만, 만들기·재시작처럼 LXC 작업 자체가 긴
   // 요청은 호출 쪽에서 timeoutMs로 게이트웨이 예산(55초)에 맞춰 늘린다.
   const timeoutMs=(typeof opts.timeoutMs==='number'&&opts.timeoutMs>0)?opts.timeoutMs:30000;
   delete opts.timeoutMs;
@@ -1247,7 +1247,7 @@ async function sendAction(inst,action,extra){
   }
   const path='/api/instances/'+encodeURIComponent(inst.id)+(action&&action!=='delete'?('/'+action):'');
   const opts={method:(extra&&extra.method)||'POST'};
-  // 켜기·끄기·재시작·삭제는 폰에서 도커 작업이 길어 30초를 넘길 수 있다.
+  // 켜기·끄기·재시작·삭제는 폰에서 LXC 작업이 길어 30초를 넘길 수 있다.
   opts.timeoutMs=58000;
   if(extra&&extra.body){
     opts.headers={'Content-Type':'application/json'};
