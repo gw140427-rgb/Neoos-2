@@ -71,6 +71,11 @@ html:has([data-neo-auth-banned]:not([hidden])) .authbar:not([hidden]){display:fl
 .hero .chips{display:flex;justify-content:center;gap:7px;flex-wrap:wrap;margin-top:16px}
 .hero .chips span{font-size:.74rem;color:#c9d4f2;border:1px solid #2a3552;background:#0b1020b3;border-radius:999px;padding:5px 11px}
 .herobtns{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:20px}
+@media(max-width:560px){
+  .hero{padding:2px 0 18px}
+  .hero .chips{display:none}
+  .herobtns{flex-direction:column;align-items:stretch;max-width:330px;margin:18px auto 0}
+}
 
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;font-weight:800;font-size:.84rem;padding:10px 14px;border-radius:12px;border:1px solid #2b3552;color:#eaf0ff;background:#0e1424;transition:.15s}
 .btn:hover{border-color:#3d4a70;background:#131a2c}
