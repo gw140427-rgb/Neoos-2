@@ -83,6 +83,9 @@ class PortalTests(unittest.TestCase):
     def test_portal_offers_direct_downloads_and_the_ask_cli_one_liner(self):
         self.assertIn("curl -fsSL https://raw.githubusercontent.com/gw140427-rgb/ask-cli/main/install.sh | bash", self.html)
         self.assertIn('data-copy="curl -fsSL', self.html)
+        # NeoEmu v1.0.3-neo (2026-12-15): the card links the release asset by its exact name
+        self.assertIn("https://github.com/gw140427-rgb/NeoEmu/releases/download/v1.0.3-neo/NeoEmu-1.0.3-neo-app.aemu.plus.apk", self.html)
+        self.assertIn("v1.0.3-neo", self.html)
         for url in (
             "https://github.com/gw140427-rgb/NeoEmu/releases/download/",
             "https://github.com/gw140427-rgb/Vectras-VM-Android/releases/download/",
