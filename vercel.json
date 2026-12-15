@@ -63,16 +63,6 @@
   ],
   "redirects": [
     {
-      "source": "/vps",
-      "destination": "/cloud",
-      "permanent": false
-    },
-    {
-      "source": "/vps/(.*)",
-      "destination": "/cloud",
-      "permanent": false
-    },
-    {
       "source": "/ai.html",
       "destination": "/ai",
       "permanent": true
