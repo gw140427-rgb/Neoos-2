@@ -45,6 +45,7 @@ button[type=submit]{margin-top:18px;background:var(--cyan);color:#04222b;border:
 </select>
 <label for="f-message">내용 <span class="req">(필수)</span></label>
 <textarea id="f-message" name="message" required maxlength="5000" placeholder="어떤 상황인지, 무엇을 해 봤는지 적어 주시면 답이 빨라져요."></textarea>
+<div aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden"><label>웹사이트<input id="f-website" name="website" tabindex="-1" autocomplete="off"></label></div>
 <button type="submit" id="submitBtn">문의 보내기</button>
 <p class="formmsg" id="formMsg" role="status"></p>
 </form></section>
@@ -56,6 +57,7 @@ button[type=submit]{margin-top:18px;background:var(--cyan);color:#04222b;border:
   var form = document.getElementById('contactForm');
   var msg = document.getElementById('formMsg');
   var btn = document.getElementById('submitBtn');
+  var startedAt = Date.now();
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     msg.className = 'formmsg';
@@ -65,6 +67,11 @@ button[type=submit]{margin-top:18px;background:var(--cyan);color:#04222b;border:
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       msg.className = 'formmsg err';
       msg.textContent = '이메일 주소를 확인해 주세요.';
+      return;
+    }
+    if (message.length > 5000) {
+      msg.className = 'formmsg err';
+      msg.textContent = '문의 내용은 5000자 이하로 적어 주세요.';
       return;
     }
     if (!message) {
@@ -81,7 +88,9 @@ button[type=submit]{margin-top:18px;background:var(--cyan);color:#04222b;border:
         name: document.getElementById('f-name').value.trim(),
         email: email,
         kind: document.getElementById('f-kind').value,
-        message: message
+        message: message,
+        website: document.getElementById('f-website').value,
+        startedAt: startedAt
       })
     }).then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); })
     .then(function (out) {
