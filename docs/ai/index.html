@@ -71,6 +71,27 @@ button.send:disabled{opacity:.45;cursor:wait}
 .reportdone[hidden]{display:none}
 .reportfail{color:var(--red);font-size:.8rem;font-weight:700}
 .reportfail[hidden]{display:none}
+.pro-panel{margin-top:18px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(180deg,#0e1324e6,#0a0e1ae6);padding:16px}
+.pro-panel h2{margin:0 0 4px;font-size:1.05rem}
+.pro-panel .lead{color:var(--muted);font-size:.84rem;margin:0 0 12px}
+.pro-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.pro-card{border:1px solid var(--line);border-radius:14px;background:#0a1020;padding:12px}
+.pro-card h3{margin:0 0 6px;font-size:.92rem}
+.pro-card.free h3{color:var(--green)}
+.pro-card.pro h3{color:var(--amber)}
+.pro-card ul{margin:0;padding-left:18px;color:var(--muted);font-size:.8rem}
+.pro-card li{margin:2px 0}
+.pro-status{display:inline-block;font-size:.76rem;font-weight:800;border-radius:999px;padding:4px 10px;border:1px solid var(--line);color:var(--muted);margin:12px 0 0}
+.pro-status[data-plan="paid"]{color:var(--green);border-color:#166534;background:#0b2016}
+.pro-status[data-plan="free"]{color:var(--amber);border-color:#78350f;background:#1d1608}
+form.proform{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+form.proform input{flex:1;min-width:180px;background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--text);padding:11px 13px;font-size:.9rem;outline:none}
+form.proform input:focus{border-color:#3d4a70}
+form.proform button{background:linear-gradient(90deg,#7c3aed,#22d3ee);color:#04060d;font-weight:800;border:none;border-radius:12px;padding:0 18px;font-size:.9rem;cursor:pointer}
+form.proform button:disabled{opacity:.5;cursor:wait}
+.pro-msg{font-size:.8rem;margin:8px 0 0;color:var(--cyan)}
+.pro-msg[hidden]{display:none}
+.pro-msg[data-kind="error"]{color:#fca5a5}
 </style>
 </head>
 <body>
@@ -151,6 +172,35 @@ button.send:disabled{opacity:.45;cursor:wait}
     <input type="text" id="input" placeholder="메시지를 입력하세요" autocomplete="off" maxlength="2000">
     <button type="submit" class="send" id="send">보내기</button>
   </form>
+
+  <section class="pro-panel" id="proPanel" aria-label="Pro 인증">
+    <h2>🎟️ Pro 인증 코드</h2>
+    <p class="lead">Pro 인증 코드를 등록하면 이 계정이 Pro(paid) 등급으로 바뀌어요. 카드 결제는 없고, 운영자가 발급한 인증 코드로만 열립니다.</p>
+    <div class="pro-grid">
+      <article class="pro-card free">
+        <h3>Free · 0원</h3>
+        <ul>
+          <li>주간 40회 (Ask · Chat)</li>
+          <li>5시간 · 일 한도 없음</li>
+          <li>코딩(Code) 모드 잠김</li>
+        </ul>
+      </article>
+      <article class="pro-card pro">
+        <h3>Pro · 인증 코드</h3>
+        <ul>
+          <li>5시간 60회 · 일 200회 · 주간 600회</li>
+          <li>Ask · Chat · 코딩(Code) 모드</li>
+          <li>초기화권 지급 · 신기능 먼저</li>
+        </ul>
+      </article>
+    </div>
+    <div><span class="pro-status" id="proStatus" data-plan="free">로그인하면 플랜을 확인해요 (Free 주간 40회)</span></div>
+    <form class="proform" id="proForm">
+      <input type="text" id="proCode" placeholder="Pro 인증 코드 (예: NEOOS-PRO-XXXX-XXXX)" autocomplete="off" maxlength="64">
+      <button type="submit" id="proRedeemBtn">인증하기</button>
+    </form>
+    <p class="pro-msg" id="proMsg" hidden></p>
+  </section>
 
   <p class="note">Neo-1 시리즈는 4o 시절(2024년 중반)까지의 지식으로 동작해서 그 이후 일은 모를 수 있어요. 작은 모델이라 틀린 답이나 반복이 있을 수 있어요. 날씨·뉴스 같은 최신 정보는 검색해서 답합니다. 대화 내용은 이 기기에만 저장돼요. 모델 서버는 양양이 직접 운영하는 작은 서버라, 서버가 꺼져 있으면 답이 늦거나 오프라인 응답으로 대체될 수 있어요.</p>
 </div>
@@ -347,6 +397,99 @@ form.addEventListener('submit', function(e){
 </script>
 <script src="/auth.js?v=20261213"></script>
 <script src="/report.js"></script>
+<script>
+/* Pro 인증 패널 — /api/pro 로 코드를 확인하고 /api/billing 으로 지금 플랜을 보여 준다.
+ * 로그인하지 않았으면 미리보기 상태로 두고, 등록할 때 로그인을 안내한다. */
+(function () {
+  'use strict';
+  var PRO_API = '/api/pro';
+  var BILLING_API = '/api/billing';
+  var proForm = document.getElementById('proForm');
+  var proInput = document.getElementById('proCode');
+  var proBtn = document.getElementById('proRedeemBtn');
+  var proStatus = document.getElementById('proStatus');
+  var proMsg = document.getElementById('proMsg');
+  if (!proForm || !proInput || !proBtn || !proStatus || !proMsg) return;
+
+  function proSay(text, kind) {
+    proMsg.textContent = text || '';
+    proMsg.hidden = !text;
+    proMsg.setAttribute('data-kind', kind || 'info');
+  }
+
+  function paintPlan(plan, expiresAt) {
+    var paid = plan === 'paid';
+    proStatus.setAttribute('data-plan', paid ? 'paid' : 'free');
+    proStatus.textContent = paid
+      ? 'Pro 이용 중' + (expiresAt ? ' · 만료 ' + new Date(expiresAt).toLocaleDateString('ko-KR') : ' · 기간 없음')
+      : '현재 플랜: Free (주간 40회)';
+  }
+
+  function proToken() {
+    if (!window.NeoAuth || !window.NeoAuth.getAccessToken) return Promise.resolve(null);
+    return Promise.resolve(window.NeoAuth.getAccessToken()).catch(function () { return null; });
+  }
+
+  function loadPlan() {
+    return proToken().then(function (tk) {
+      if (!tk) {
+        paintPlan('free');
+        proStatus.textContent = '로그인하면 플랜을 확인해요 (Free 주간 40회)';
+        return;
+      }
+      return fetch(BILLING_API, { headers: { Accept: 'application/json', Authorization: 'Bearer ' + tk }, redirect: 'error' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          if (j && j.ok) paintPlan(j.plan, j.plan_expires_at);
+        })
+        .catch(function () {});
+    });
+  }
+
+  proForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var code = proInput.value.trim();
+    if (!code) {
+      proSay('Pro 인증 코드를 입력해줘.', 'error');
+      return;
+    }
+    proBtn.disabled = true;
+    proToken().then(function (tk) {
+      if (!tk) {
+        return { status: 401, body: { message: 'Pro 인증은 로그인이 필요해. 위 GitHub 로그인 버튼으로 먼저 로그인해줘.' } };
+      }
+      return fetch(PRO_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: 'Bearer ' + tk },
+        body: JSON.stringify({ action: 'redeem', code: code }),
+        redirect: 'error'
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, body: j }; });
+      });
+    }).then(function (res) {
+      proBtn.disabled = false;
+      var body = (res && res.body) || {};
+      if (res && res.status === 200 && body.ok) {
+        proInput.value = '';
+        proSay('Pro 인증 완료! 만료: ' + (body.plan_expires_at ? new Date(body.plan_expires_at).toLocaleDateString('ko-KR') : '기간 없음') + ' · 초기화권 ' + (Number(body.reset_tickets) || 0) + '장');
+        paintPlan('paid', body.plan_expires_at);
+        return;
+      }
+      if (res && res.status === 503) {
+        proSay(body.message || 'Pro 인증 저장소가 아직 연결되지 않았어. 잠시 뒤에 다시 시도해줘.', 'error');
+        return;
+      }
+      proSay(body.message || 'Pro 인증 코드를 확인하지 못했어.', 'error');
+    }).catch(function () {
+      proBtn.disabled = false;
+      proSay('서버에 연결할 수 없어. 잠시 뒤에 다시 시도해줘.', 'error');
+    });
+  });
+
+  if (window.NeoAuth && window.NeoAuth.onAuthChange) window.NeoAuth.onAuthChange(loadPlan);
+  else loadPlan();
+})();
+</script>
 <script>
   window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
 </script>

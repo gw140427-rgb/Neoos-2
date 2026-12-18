@@ -154,6 +154,38 @@ export async function insertRow(table, row, { ms = 8000 } = {}) {
   }
 }
 
+/** 테이블에서 조건에 맞는 행을 여러 개 읽는다(목록용). 반환: {ok, status, data: rows[], error} */
+export async function selectRows(table, query, { ms = 8000 } = {}) {
+  const config = dbConfig();
+  if (!config.ready) return { ok: false, status: 0, data: null, error: { code: 'not_configured', message: '플랜 저장소가 아직 연결되지 않았어.' } };
+  const t = timeout(ms);
+  try {
+    const response = await fetch(`${config.url}/rest/v1/${table}?${query}`, {
+      headers: serviceHeaders(),
+      redirect: 'error',
+      signal: t.signal
+    });
+    const text = await response.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch (err) {
+      data = null;
+    }
+    if (!response.ok) {
+      const detail = (data && (data.message || data.hint)) || text.slice(0, 300);
+      return { ok: false, status: response.status, data: null, error: { code: (data && data.code) || 'select_failed', message: String(detail || '').slice(0, 300) } };
+    }
+    const rows = Array.isArray(data) ? data : data ? [data] : [];
+    return { ok: true, status: response.status, data: rows, error: null };
+  } catch (err) {
+    const aborted = err && (err.name === 'AbortError' || err.code === 'ABORT_ERR');
+    return { ok: false, status: 0, data: null, error: { code: aborted ? 'timeout' : 'unreachable', message: String((err && err.message) || err).slice(0, 300) } };
+  } finally {
+    t.clear();
+  }
+}
+
 /** 테이블에서 조건에 맞는 행 하나를 읽는다. */
 export async function selectOne(table, query, { ms = 8000 } = {}) {
   const config = dbConfig();
@@ -175,6 +207,40 @@ export async function selectOne(table, query, { ms = 8000 } = {}) {
     if (!response.ok) {
       const detail = (data && (data.message || data.hint)) || text.slice(0, 300);
       return { ok: false, status: response.status, data: null, error: { code: (data && data.code) || 'select_failed', message: String(detail || '').slice(0, 300) } };
+    }
+    const rows = Array.isArray(data) ? data : data ? [data] : [];
+    return { ok: true, status: response.status, data: rows[0] || null, error: null };
+  } catch (err) {
+    const aborted = err && (err.name === 'AbortError' || err.code === 'ABORT_ERR');
+    return { ok: false, status: 0, data: null, error: { code: aborted ? 'timeout' : 'unreachable', message: String((err && err.message) || err).slice(0, 300) } };
+  } finally {
+    t.clear();
+  }
+}
+
+/** 테이블의 행을 PATCH 로 고친다(예: 활성 → 비활성). 반환: {ok, status, data: 고친 행 하나|null, error} */
+export async function updateRow(table, query, patch, { ms = 8000 } = {}) {
+  const config = dbConfig();
+  if (!config.ready) return { ok: false, status: 0, data: null, error: { code: 'not_configured', message: '플랜 저장소가 아직 연결되지 않았어.' } };
+  const t = timeout(ms);
+  try {
+    const response = await fetch(`${config.url}/rest/v1/${table}?${query}`, {
+      method: 'PATCH',
+      headers: serviceHeaders({ Prefer: 'return=representation' }),
+      body: JSON.stringify(patch || {}),
+      redirect: 'error',
+      signal: t.signal
+    });
+    const text = await response.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch (err) {
+      data = null;
+    }
+    if (!response.ok) {
+      const detail = (data && (data.message || data.hint)) || text.slice(0, 300);
+      return { ok: false, status: response.status, data: null, error: { code: (data && data.code) || 'update_failed', message: String(detail || '').slice(0, 300) } };
     }
     const rows = Array.isArray(data) ? data : data ? [data] : [];
     return { ok: true, status: response.status, data: rows[0] || null, error: null };
