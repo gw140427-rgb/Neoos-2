@@ -30,74 +30,40 @@ class NoMaintenanceLockTests(unittest.TestCase):
             self.assertNotIn("portalMaintenanceOverlay", html, page)
             self.assertNotIn("maintenanceOverlay", html, page)
 
-    def test_cloud_console_has_no_fake_read_only_gate(self):
+    def test_cloud_page_is_the_shutdown_notice_not_a_gated_console(self):
+        # 2026-12-15 NeoVPS 종료: /cloud는 옛 콘솔 대신 스크립트 없는 종료 안내 페이지다.
         html = read("cloud/index.html")
         self.assertNotIn("CONTROL_ACTIONS_ENABLED", html)
         self.assertNotIn("보안 점검 중 · 배포 일시 중지", html)
         self.assertNotIn("제어 기능은 임시 비활성화", html)
-        self.assertIn("const MAX_INSTANCES=8;", html)
-        self.assertIn("btn.disabled=full||lost;", html)
-        self.assertIn("$('server-name').disabled=false;", html)
+        self.assertIn("NeoVPS 서비스가<br>종료됐습니다", html)
+        self.assertIn("2026년 12월 15일부로 종료됐습니다", html)
+        self.assertNotIn("<script", html)
 
 
-class WorkingCloudEngineTests(unittest.TestCase):
-    def setUp(self):
-        self.html = read("cloud/index.html")
+class NeoVpsShutdownSiteTests(unittest.TestCase):
+    def test_cloud_and_vps_are_the_shutdown_notice(self):
+        for page in ("cloud/index.html", "vps/index.html"):
+            html = read(page)
+            self.assertIn("NeoVPS 서비스가<br>종료됐습니다", html, page)
+            self.assertIn("2026년 12월 15일부로", html, page)
+            self.assertNotIn("<script", html, page)
+            self.assertNotIn("/api/instances", html, page)
 
-    def test_every_instance_action_is_enabled(self):
-        # 버튼 이름은 쉽게 바뀌었지만, 여섯 동작은 그대로 항상 눌릴 수 있어야 한다.
-        for snippet in (
-            "addBtn('💻 터미널 열기','',function(){openWebTerminal(inst);},runable",
-            "addBtn('🔑 접속 정보','ghost',function(){openTerminal(inst);},!locked",
-            "addBtn('⏱️ 30분 연장','',function(){extendInstance(inst);},!locked&&deadline>0",
-            "addBtn('🔄 다시 시작','',function(){rebootInstance(inst);},!locked",
-            "addBtn('▶️ 켜기','',function(){startInstance(inst);},!locked",
-            "addBtn('⏹️ 끄기','',function(){stopInstance(inst,false);},!locked",
-            "addBtn('🗑️ 삭제','danger',function(){terminateInstance(inst);},!locked",
-        ):
-            self.assertIn(snippet, self.html)
+    def test_landing_page_no_longer_advertises_the_cloud_console(self):
+        html = read("index.html")
+        self.assertNotIn('href="/cloud"', html)
+        self.assertNotIn("NeoOS Cloud", html)
+        for working in ("NeoEmu", "NeoVM", "ask-cli"):
+            self.assertIn(working, html)
 
-    def test_actions_do_not_require_a_fake_password_gate(self):
-        for action in ("rebootInstance", "stopInstance", "startInstance", "terminateInstance", "openWebTerminal"):
-            block = re.search(r"function %s\(.*?\n\}" % action, self.html, re.S)
-            self.assertIsNotNone(block, action)
-            self.assertNotIn("requireAdmin(", block.group(0), action)
-
-    def test_local_engine_implements_real_state_transitions(self):
-        for snippet in (
-            "async function apiFetch(path,options)",
-            "function backendAvailable(result)",
-            "function newLocalInstance(payload)",
-            "function localStateChange(inst,action)",
-            "async function sendAction(inst,action,extra)",
-            "function localShell(cmd,inst)",
-            "saveInstances(instances)",
-            "window.addEventListener('storage'",
-        ):
-            self.assertIn(snippet, self.html)
-
-    def test_local_terminal_has_a_useful_command_set(self):
-        for command in ("help", "whoami", "uname", "ls", "cat", "echo", "df", "free", "ask"):
-            self.assertIn("head==='%s'" % command, self.html)
-
-    def test_token_is_never_sent_to_a_foreign_endpoint(self):
-        # 저장한 서버 토큰은 설정한 서버(또는 같은 출처)로만 간다.
-        self.assertIn("if(token)result.Authorization='Bearer '+token;", self.html)
-        # Supabase 로그인 토큰(JWT)은 커스텀 서버로 절대 나가지 않는다.
-        self.assertIn("if(!endpointBase()&&window.NeoAuth&&NeoAuth.getAccessToken)", self.html)
-        # 커스텀 주소는 https(또는 로컬 테스트용 localhost http)만 허용한다.
-        self.assertIn("function safeEndpoint(raw){", self.html)
-        self.assertIn("if(url.protocol==='https:')return url.origin;", self.html)
-        self.assertIn("if(url.protocol==='http:'&&isLocal)return url.origin;", self.html)
-        # 세션 토큰은 기본 게이트웨이(동일 출처)에만 붙는다.
-        self.assertIn("if(!endpointBase()&&window.NeoAuth&&NeoAuth.getAccessToken)", self.html)
-        # 접속 토큰은 localStorage가 아니라 sessionStorage에만 둔다.
-        self.assertIn("sessionStorage.setItem(KEYS.token", self.html)
-        self.assertNotIn("localStorage.setItem(KEYS.token", self.html)
-
-    def test_stats_are_not_hardcoded_fake_numbers(self):
-        self.assertNotIn("$119.03", self.html)
-        self.assertIn('id="credits-value"', self.html)
+    def test_shutdown_record_keeps_the_backend_code_and_restore_steps(self):
+        record = (ROOT / "archive" / "neovps" / "README.md").read_text(encoding="utf-8")
+        self.assertIn("2026-12-15", record)
+        self.assertIn("docs/cloud/index.html", record)
+        for kept in ("podroid_vps_server.py", "lxc_backend.py"):
+            self.assertTrue((ROOT / kept).exists(), kept)
+            self.assertIn(kept, record)
 
 
 class GatewayHardeningTests(unittest.TestCase):
@@ -138,17 +104,17 @@ class PodroidOnlyTests(unittest.TestCase):
                 self.assertNotIn(term, source, '%s contains %s' % (relative, term))
 
     def test_podroid_is_the_declared_backend(self):
-        cloud = read('cloud/index.html')
-        # 기본 사양 프리셋은 여전히 podroid 백엔드의 무료 슬롯이고,
-        # 노드 이름은 운영자 화면(/admin)에만 나온다.
-        self.assertIn('podroid-guest', cloud)
-        self.assertIn('value="podroid"', cloud)
-        self.assertNotIn('Podroid 노드', cloud)
-        self.assertIn('NEOOS_BACKEND_URL', read('admin/index.html'))
+        # /cloud 콘솔 UI는 2026-12-15 NeoVPS 종료로 종료 안내가 됐지만,
+        # 백엔드 코드와 운영자 화면(/admin)의 연결 진단은 그대로 보관한다.
+        admin = read('admin/index.html')
+        self.assertIn('NEOOS_BACKEND_URL', admin)
+        self.assertIn('NEOOS_API_TOKEN', admin)
         podroid = (ROOT / 'podroid_vps_server.py').read_text(encoding='utf-8')
         self.assertIn('Podroid', podroid)
         self.assertIn('MAX_CONTAINERS', podroid)
         self.assertFalse((DOCS / 'api' / 'instances' / '[...path].js').exists())
+        # 종료 안내 첫 화면에는 운영자용 백엔드 이름이 나오지 않는다.
+        self.assertNotIn('Podroid', read('cloud/index.html'))
 
     def test_no_self_rewriting_api_route(self):
         for relative in ('vercel.json', 'docs/vercel.json'):

@@ -89,8 +89,10 @@ def main():
             "Gang-underlings event is missing.")
     require('href="/game"' in home_html and '콩밥 먹기' in home_html,
             "Landing page does not link to the game.")
-    require('href="/cloud"' in home_html and 'href="/editor"' in home_html,
+    require('href="/editor"' in home_html and 'href="/ai"' in home_html and 'href="/ask"' in home_html,
             "Landing page does not link to the other NeoOS apps.")
+    require('href="/cloud"' not in home_html,
+            "Landing page still links to the ended NeoVPS console.")
     require('mcaddon' not in home_html.lower() and '마인크래프트' not in home_html,
             "Legacy Minecraft add-on section is still on the landing page.")
     require(len(parser.scripts) == 1, f"Expected one inline game script; found {len(parser.scripts)}.")
