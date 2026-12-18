@@ -45,7 +45,8 @@ globalThis.fetch = async (url, init = {}) => {
 const handlers = {
   chat: () => import('./chat.js'),
   billing: () => import('./billing.js'),
-  health: () => import('./health.js')
+  health: () => import('./health.js'),
+  pro: () => import('./pro.js')
 };
 
 function makeRes() {

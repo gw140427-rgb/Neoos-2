@@ -8,7 +8,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 mkdir -p docs/api/_lib
-cp api/chat.js api/health.js api/billing.js api/instances.js docs/api/
+cp api/chat.js api/health.js api/billing.js api/instances.js api/pro.js docs/api/
 cp api/_lib/*.js docs/api/_lib/
 
 echo "synced api/ -> docs/api/"

@@ -233,6 +233,29 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
       <p style="margin-top:10px;font-size:.82rem">✅ 터널 주소는 <b>ngrok 고정 도메인</b>이라 폰을 재부팅하거나 컨테이너를 다시 띄워도 <b>바뀌지 않아요</b>. <b>NEOOS_BACKEND_URL</b>은 처음 한 번만 넣으면 되고, 이후엔 다시 건드릴 필요가 없어요.</p>
     </div>
 
+    <h2>🎟️ Pro 인증 코드 <span class="pill" id="proBadge">확인 전</span></h2>
+    <div class="card">
+      <p>외부 결제·계좌·PG 없이 쓰는 <b>Pro 인증 코드</b>를 여기서 발급·확인·폐기해요. 사용자는 <b>/ai</b> 페이지의 Pro 인증 칸에 코드를 넣으면 이 계정이 <b>paid(Pro)</b> 등급으로 바뀝니다. 코드는 Supabase <b>redeem_codes</b> 표에 저장되고, 활성·만료·사용 횟수(소진)·중복 사용은 서버(<b>redeem_code</b> SQL)가 막아요.</p>
+      <div class="actions" style="margin-top:10px;align-items:flex-end;gap:8px">
+        <label style="font-size:.72rem;color:var(--muted)">일수<br><input type="number" id="proDays" min="1" max="3650" value="30" style="width:78px;background:#0a0e1b;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:5px 7px;font:inherit;font-size:.78rem"></label>
+        <label style="font-size:.72rem;color:var(--muted)">초기화권<br><input type="number" id="proTickets" min="0" max="100" value="1" style="width:70px;background:#0a0e1b;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:5px 7px;font:inherit;font-size:.78rem"></label>
+        <label style="font-size:.72rem;color:var(--muted)">사용 횟수<br><input type="number" id="proMaxUses" min="1" max="100000" value="1" style="width:82px;background:#0a0e1b;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:5px 7px;font:inherit;font-size:.78rem"></label>
+        <label style="font-size:.72rem;color:var(--muted)">만료일(선택)<br><input type="date" id="proExpires" style="background:#0a0e1b;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:5px 7px;font:inherit;font-size:.78rem"></label>
+        <label style="font-size:.72rem;color:var(--muted)">메모(선택)<br><input type="text" id="proNote" maxlength="200" placeholder="예: 베타 테스터" style="width:140px;background:#0a0e1b;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:5px 7px;font:inherit;font-size:.78rem"></label>
+        <label style="font-size:.72rem;color:var(--muted)">코드(선택)<br><input type="text" id="proCustomCode" maxlength="48" placeholder="비우면 자동 생성" style="width:150px;background:#0a0e1b;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:5px 7px;font:inherit;font-size:.78rem"></label>
+        <button type="button" class="btn good" id="proIssueBtn">🎟️ 코드 발급</button>
+        <button type="button" class="btn" id="proRefresh">🔄 목록 새로고침</button>
+      </div>
+      <p class="empty" id="proMsg" hidden></p>
+      <div class="empty" id="proEmpty">불러오는 중…</div>
+      <div class="tablewrap">
+        <table id="proTable" hidden>
+          <thead><tr><th>코드</th><th>혜택</th><th>사용</th><th>상태</th><th>만료</th><th>메모</th><th>발급일</th><th>동작</th></tr></thead>
+          <tbody id="proBody"></tbody>
+        </table>
+      </div>
+    </div>
+
     <h2>🚨 신고 목록</h2>
     <div class="card">
       <div class="empty" id="reportsEmpty">불러오는 중…</div>
@@ -757,6 +780,120 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
     });
   }
 
+  /* ---------- Pro 인증 코드 ---------- */
+  var PRO_API = '/api/pro';
+
+  function proCodeState(row) {
+    if (row.status === 'revoked' || row.active === false) return { label: '폐기됨', cls: 'ban' };
+    if (row.status === 'expired') return { label: '기간 지남', cls: 'warn' };
+    if (row.status === 'exhausted') return { label: '소진됨', cls: 'warn' };
+    return { label: '사용 가능', cls: 'ok' };
+  }
+
+  function proFeedback(text, ok) {
+    var el = document.getElementById('proMsg');
+    if (!el) return;
+    el.hidden = !text;
+    el.textContent = text || '';
+    el.style.color = ok ? 'var(--green)' : 'var(--red)';
+  }
+
+  function loadProCodes() {
+    var empty = document.getElementById('proEmpty');
+    var table = document.getElementById('proTable');
+    var body = document.getElementById('proBody');
+    var badge = document.getElementById('proBadge');
+    if (!empty || !table || !body) return;
+    apiCall(PRO_API, { method: 'POST', body: { action: 'list' } }).then(function (result) {
+      var data = result.data || {};
+      if (!result.ok) {
+        if (badge) {
+          badge.textContent = result.status === 403 ? '관리자 아님' : '오류 ' + result.status;
+          badge.className = 'pill ' + (result.status === 403 ? 'warn' : 'ban');
+        }
+        empty.hidden = false;
+        table.hidden = true;
+        body.innerHTML = '';
+        empty.textContent = data.message || data.error || '코드 목록을 불러오지 못했어요.';
+        return;
+      }
+      var rows = Array.isArray(data.codes) ? data.codes : [];
+      if (badge) { badge.textContent = '코드 ' + rows.length + '개'; badge.className = 'pill ok'; }
+      if (!rows.length) {
+        empty.hidden = false;
+        empty.textContent = '발급한 Pro 인증 코드가 없어요.';
+        table.hidden = true;
+        body.innerHTML = '';
+        return;
+      }
+      empty.hidden = true;
+      table.hidden = false;
+      body.innerHTML = rows.map(function (r) {
+        var st = proCodeState(r);
+        var used = Number(r.used_count) || 0;
+        var max = Number(r.max_uses) || 1;
+        var revokeBtn = r.active === false
+          ? '<button type="button" class="btn" disabled>폐기됨</button>'
+          : '<button type="button" class="btn danger" data-pro-revoke="' + esc(r.code) + '">폐기</button>';
+        return '<tr>' +
+          '<td><span class="mono">' + esc(r.code) + '</span></td>' +
+          '<td>' + esc((Number(r.days) || 0) + '일 · 초기화권 ' + (Number(r.reset_tickets) || 0) + '장') + '</td>' +
+          '<td class="mono">' + esc(used + ' / ' + max) + '</td>' +
+          '<td><span class="pill ' + st.cls + '">' + esc(st.label) + '</span></td>' +
+          '<td class="mono">' + esc(r.expires_at ? String(r.expires_at).slice(0, 10) : '없음') + '</td>' +
+          '<td>' + esc(r.note || '-') + '</td>' +
+          '<td class="mono">' + esc(day(r.created_at)) + '</td>' +
+          '<td><div class="actions">' + revokeBtn + '</div></td></tr>';
+      }).join('');
+    });
+  }
+
+  function issueProCode() {
+    var btn = document.getElementById('proIssueBtn');
+    if (btn) btn.disabled = true;
+    var daysEl = document.getElementById('proDays');
+    var ticketsEl = document.getElementById('proTickets');
+    var maxEl = document.getElementById('proMaxUses');
+    var expiresEl = document.getElementById('proExpires');
+    var noteEl = document.getElementById('proNote');
+    var customEl = document.getElementById('proCustomCode');
+    var payload = {
+      action: 'issue',
+      days: parseInt(daysEl && daysEl.value, 10),
+      reset_tickets: parseInt(ticketsEl && ticketsEl.value, 10),
+      max_uses: parseInt(maxEl && maxEl.value, 10),
+      note: noteEl ? noteEl.value.trim() : ''
+    };
+    if (expiresEl && expiresEl.value) payload.expires_at = new Date(expiresEl.value + 'T23:59:59').toISOString();
+    if (customEl && customEl.value.trim()) payload.code = customEl.value.trim();
+    apiCall(PRO_API, { method: 'POST', body: payload }).then(function (result) {
+      if (btn) btn.disabled = false;
+      var data = result.data || {};
+      if (result.ok && data.code) {
+        var made = data.code;
+        proFeedback('발급 완료: ' + (made.code || '') + ' · ' + (Number(made.days) || 0) + '일 · 초기화권 ' + (Number(made.reset_tickets) || 0) + '장 · 사용 한도 ' + (Number(made.max_uses) || 1) + '회', true);
+        if (noteEl) noteEl.value = '';
+        if (customEl) customEl.value = '';
+        loadProCodes();
+        return;
+      }
+      proFeedback(data.message || data.error || ('코드를 발급하지 못했어요 (HTTP ' + result.status + ')'), false);
+    });
+  }
+
+  function revokeProCode(code) {
+    if (!window.confirm('[코드 폐기]\n\n' + code + ' 코드를 폐기할까요?\n이미 등록한 사용자의 Pro 는 그대로 남고, 새로 등록할 수 없게 됩니다.')) return;
+    apiCall(PRO_API, { method: 'POST', body: { action: 'revoke', code: code } }).then(function (result) {
+      var data = result.data || {};
+      if (result.ok) {
+        proFeedback(code + ' 코드를 폐기했어요.', true);
+        loadProCodes();
+        return;
+      }
+      proFeedback(data.message || data.error || '코드를 폐기하지 못했어요.', false);
+    });
+  }
+
   /* ---------- 공통 클릭 처리 ---------- */
   document.addEventListener('click', function (e) {
     var t = e.target;
@@ -771,6 +908,8 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
       }
       return;
     }
+    var proRevoke = t.getAttribute('data-pro-revoke');
+    if (proRevoke) { revokeProCode(proRevoke); return; }
     if (!client) return;
     var reportId = t.getAttribute('data-report');
     if (reportId) {
@@ -807,6 +946,10 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
   if (hostRefreshBtn) hostRefreshBtn.addEventListener('click', loadHost);
   var hostCleanupBtn = hostEl('hostCleanup');
   if (hostCleanupBtn) hostCleanupBtn.addEventListener('click', hostCleanup);
+  var proIssueBtn = document.getElementById('proIssueBtn');
+  if (proIssueBtn) proIssueBtn.addEventListener('click', issueProCode);
+  var proRefreshBtn = document.getElementById('proRefresh');
+  if (proRefreshBtn) proRefreshBtn.addEventListener('click', loadProCodes);
 
   /* ---------- 인증 ---------- */
   if (!window.NeoAuth || !window.NeoAuth.configured) { show(notFound); return; }
@@ -834,6 +977,7 @@ select.days{background:#0a0e1b;border:1px solid var(--line);border-radius:8px;co
           loadReports();
           loadInquiries();
           loadUsers();
+          loadProCodes();
         }
         if (hostUserId !== userId) {
           hostUserId = userId;

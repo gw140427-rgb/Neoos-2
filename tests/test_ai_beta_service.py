@@ -22,8 +22,8 @@ DOCS_API = DOCS / "api"
 HARNESS = ROOT / "tests" / "js" / "api_harness.mjs"
 MIGRATION = ROOT / "supabase" / "migrations" / "20261204_plans_usage_billing.sql"
 
-FUNCTIONS = ("chat.js", "health.js", "billing.js", "instances.js")
-LIB = ("plans.js", "ai.js", "http.js", "supabase.js")
+FUNCTIONS = ("chat.js", "health.js", "billing.js", "instances.js", "pro.js")
+LIB = ("plans.js", "ai.js", "http.js", "supabase.js", "pro.js")
 
 
 def read(path):
