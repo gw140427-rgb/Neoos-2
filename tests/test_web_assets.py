@@ -60,18 +60,21 @@ class PortalTests(unittest.TestCase):
         self.html = read("index.html")
 
     def test_portal_links_the_three_apps(self):
-        for path in ("/cloud", "/editor", "/game", "/ai"):
+        for path in ("/editor", "/game", "/ai", "/ask"):
             self.assertIn('href="%s"' % path, self.html)
+        # NeoVPS는 2026-12-15 종료됐고, 첫 화면에는 더 이상 /cloud 링크가 없다.
+        self.assertNotIn('href="/cloud"', self.html)
 
     def test_portal_is_a_hub_of_what_actually_works(self):
-        # 첫 화면은 "지금 바로 쓸 수 있는 것"부터: APK 3종 + 브라우저 앱 2종, 그리고 실험실 2종.
-        for name in ("NeoEmu", "NeoVM", "ask-cli", "CapCut Studio", "콩밥 먹기", "NeoOS Cloud", "Neo AI 채팅"):
+        # 첫 화면은 "지금 바로 쓸 수 있는 것"부터: APK 2종 + 브라우저 앱 2종, 그리고 실험실 1종.
+        for name in ("NeoEmu", "NeoVM", "ask-cli", "CapCut Studio", "콩밥 먹기", "Neo AI 채팅"):
             self.assertIn(name, self.html)
+        self.assertNotIn("NeoOS Cloud", self.html)
         self.assertIn("지금 바로 써볼 수 있는 프로젝트", self.html)
-        self.assertEqual(self.html.count('class="app '), 7)
+        self.assertEqual(self.html.count('class="app '), 6)
         self.assertEqual(
-            self.html.count('class="app cloud lab"') + self.html.count('class="app ai lab"'), 2,
-            "서버 연동 프로젝트는 실험실 카드 2개로만 남는다",
+            self.html.count('class="app cloud lab"') + self.html.count('class="app ai lab"'), 1,
+            "서버 연동 프로젝트는 Neo AI 채팅 실험실 카드 1개만 남는다 (NeoVPS 종료)",
         )
 
     def test_portal_never_advertises_an_outage_on_the_first_screen(self):
@@ -89,6 +92,12 @@ class PortalTests(unittest.TestCase):
         # the previous releases must not be advertised any more
         self.assertNotIn("v1.0.4-neo", self.html)
         self.assertNotIn("v1.0.3-neo", self.html)
+        # NeoVM v1.0.4 (2026-12-16): the card links the release asset by its exact name
+        self.assertIn("https://github.com/gw140427-rgb/Vectras-VM-Android/releases/download/v1.0.4/NeoVM-1.0.4.apk", self.html)
+        self.assertIn("v1.0.4 · APK", self.html)
+        # the previous NeoVM release must not be advertised any more
+        self.assertNotIn("v1.0.2", self.html)
+        self.assertNotIn("NeoVM-1.0.2.apk", self.html)
         for url in (
             "https://github.com/gw140427-rgb/NeoEmu/releases/download/",
             "https://github.com/gw140427-rgb/Vectras-VM-Android/releases/download/",
@@ -108,75 +117,43 @@ class PortalTests(unittest.TestCase):
         cloud = read("cloud/index.html")
         self.assertIn(".stage-empty[hidden]{display:none}", editor)
         self.assertIn(".media-item[hidden]{display:none}", editor)
-        self.assertIn(".banner[hidden]{display:none}", cloud)
-        self.assertIn(".modal[hidden]{display:none}", cloud)
+        # /cloud는 이제 종료 안내 정적 페이지라 숨긴 패널도 스크립트도 없다.
+        self.assertIn('class="home" href="/"', cloud)
+        self.assertNotIn("<script", cloud)
 
     def test_dark_theme_is_declared(self):
         self.assertIn('name="viewport"', self.html)
         self.assertIn("color-scheme:dark", self.html)
 
 
-class CloudConsoleTests(unittest.TestCase):
+class NeoVpsShutdownPageTests(unittest.TestCase):
+    """2026-12-15 NeoVPS 종료: /cloud는 옛 콘솔 대신 종료 안내 정적 페이지다."""
+
     def setUp(self):
         self.html = read("cloud/index.html")
 
     def test_identity_and_navigation(self):
-        # 일반 방문자용 화면: 기술 상품명 대신 "내 가상 서버"로 말한다.
-        self.assertIn("<title>NeoOS Cloud", self.html)
-        self.assertIn("내 가상 서버", self.html)
-        for path in ('"/cloud"', '"/editor"', '"/game"'):
-            self.assertIn(path, self.html)
-        self.assertNotIn("AWS EC2", self.html)
-        # 운영자용 백엔드 이름은 일반 화면에 노출하지 않는다.
+        self.assertIn("<title>NeoVPS 서비스 종료 안내 · NeoOS</title>", self.html)
+        self.assertIn("NeoVPS 서비스가<br>종료됐습니다", self.html)
+        self.assertIn("2026년 12월 15일부로 종료됐습니다", self.html)
+        self.assertIn('href="/"', self.html)
+        # 옛 콘솔의 운영자용 백엔드 이름은 남아 있지 않다.
         self.assertNotIn("Podroid", self.html)
 
-    def test_admin_gate_has_no_embedded_ssh_password(self):
-        self.assertNotIn("DEFAULT_PASSWORD", self.html)
-        self.assertNotIn("neoos2026!", self.html)
-        self.assertIn("sessionStorage.setItem(KEYS.admin", self.html)
-        self.assertIn("function unlockAdmin()", self.html)
-        self.assertIn("logoTaps>=5", self.html)
-
-    def test_no_maintenance_overlay_blocks_the_console(self):
-        self.assertNotIn('id="maintenanceOverlay"', self.html)
-        self.assertNotIn("서버 운영이 일시 종료되었습니다", self.html)
-        self.assertIn('id="engineBanner"', self.html)
-        self.assertIn("setEngineMode('api')", self.html)
-        self.assertIn("setEngineMode('local')", self.html)
-
-    def test_credit_guardrails_and_expiry(self):
-        self.assertIn("MAX_INSTANCES=8", self.html)
-        self.assertIn("30분 뒤 자동 정리", self.html)
-        self.assertIn("만료", self.html)
-        self.assertIn("podroid-guest", self.html)
-
-    def test_ask_cli_and_railway_quickstart(self):
-        self.assertIn("https://raw.githubusercontent.com/gw140427-rgb/ask-cli/main/install.sh", self.html)
-        self.assertIn("ssh railway.new", self.html)
-        self.assertIn("2 vCPU", self.html)
-        self.assertIn("Claude Code", self.html)
-        self.assertIn("data-qs=", self.html)
-
-    def test_instances_are_viewable_and_actions_are_reachable(self):
-        self.assertIn("requireAdmin(", self.html)  # advanced endpoint settings only
-        for action in ("rebootInstance", "stopInstance", "startInstance", "terminateInstance"):
-            self.assertIn("async function %s(" % action, self.html)
-        self.assertIn("function openWebTerminal(inst)", self.html)
-        self.assertIn("function localShell(cmd,inst)", self.html)
-
-    def test_cloud_console_works_without_a_backend(self):
-        self.assertNotIn("CONTROL_ACTIONS_ENABLED", self.html)
-        self.assertNotIn("제어 기능은 임시 비활성화", self.html)
-        self.assertNotIn("현재 콘솔은 읽기 전용이야", self.html)
-        self.assertIn("engine.mode==='local'", self.html)
-        self.assertNotIn("neoos2026!", self.html)
+    def test_old_console_is_gone(self):
+        for gone in ("NEOOS_BACKEND_URL", "NEOOS_API_TOKEN", "neoos2026!", "DEFAULT_PASSWORD",
+                     "sessionStorage", "MAX_INSTANCES", "engineBanner", "requireAdmin("):
+            self.assertNotIn(gone, self.html, gone)
+        self.assertNotIn("<script", self.html)
 
     def test_no_remote_script_tags(self):
-        # Only Vercel Analytics and the first-party Supabase auth module
-        # (/auth.js, shared with the portal and /ai pages) may be loaded.
-        allowed = {VERCEL_ANALYTICS_SRC, "/auth.js?v=20261213"}
-        unexpected = [src for src in remote_script_sources(self.html) if src not in allowed]
-        self.assertEqual(unexpected, [], "unexpected remote script tags: %s" % unexpected)
+        # 종료 안내는 스크립트 없는 정적 페이지다.
+        self.assertEqual(remote_script_sources(self.html), [])
+
+    def test_vps_address_shows_the_same_notice_directly(self):
+        html = read("vps/index.html")
+        self.assertEqual(html, self.html)
+        self.assertNotIn('http-equiv="refresh"', html)
 
 
 class EditorTests(unittest.TestCase):
@@ -269,10 +246,12 @@ class AiChatTests(unittest.TestCase):
 
 
 class RouteRedirectTests(unittest.TestCase):
-    def test_vps_route_redirects_to_cloud(self):
+    def test_vps_page_shows_the_shutdown_notice_directly(self):
+        # NeoVPS 종료(2026-12-15) 뒤 /vps는 /cloud로 보내지 않고 종료 안내를 바로 보여 준다.
         html = read("vps/index.html")
-        self.assertIn("../cloud/", html)
-        self.assertIn('http-equiv="refresh"', html)
+        self.assertIn("NeoVPS 서비스가<br>종료됐습니다", html)
+        self.assertIn('href="/"', html)
+        self.assertNotIn('http-equiv="refresh"', html)
 
     def test_game_short_route_is_rewritten(self):
         config = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
@@ -291,8 +270,9 @@ class RouteRedirectTests(unittest.TestCase):
         self.assertEqual(rewrites["/game"], "/bean-jail/index.html")
         self.assertEqual(rewrites["/ai"], "/ai/index.html")
         redirects = {item["source"]: item["destination"] for item in root["redirects"]}
-        self.assertEqual(redirects["/vps"], "/cloud")
-        self.assertEqual(redirects["/vps/(.*)"], "/cloud")
+        # NeoVPS 종료: /vps 리다이렉트는 걷어냈다(종료 안내 페이지를 직접 보여 준다).
+        self.assertNotIn("/vps", redirects)
+        self.assertNotIn("/vps/(.*)", redirects)
         self.assertNotIn("/vps/aws.html", redirects)
 
 

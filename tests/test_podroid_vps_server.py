@@ -633,14 +633,12 @@ class PodroidPanelTests(unittest.TestCase):
         self.assertEqual(run[-3], podroid_vps_server.GUEST_DEBIAN_IMAGE)
         self.assertEqual(json.loads(body)["instance"]["os"], "Debian 13 Trixie")
 
-    def test_public_free_slot_spec_matches_the_console(self):
+    def test_public_free_slot_spec(self):
+        # /cloud 콘솔은 2026-12-15 NeoVPS 종료로 종료 안내가 됐지만,
+        # 백엔드의 무료 슬롯 사양 상수는 그대로다.
         self.assertEqual(podroid_vps_server.CPU_LIMIT, "1")
         self.assertEqual(podroid_vps_server.MEMORY_LIMIT, "512m")
         self.assertEqual(podroid_vps_server.MEMORY_LABEL, "512MB")
-        cloud = (Path(__file__).resolve().parents[1] / "docs/cloud/index.html").read_text(encoding="utf-8")
-        self.assertIn("무료 슬롯 (1 vCPU · 512MB RAM)", cloud)
-        self.assertNotIn("0.5 vCPU", cloud)
-        self.assertNotIn("256MB RAM", cloud)
 
     def test_create_picks_the_next_free_port(self):
         fake = FakeDocker([row(ports="0.0.0.0:8101->80/tcp")])

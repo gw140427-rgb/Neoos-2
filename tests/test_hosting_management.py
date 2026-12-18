@@ -1,7 +1,7 @@
-"""Hosting-management checks: /cloud 만료 정리·연장·사양 선택, /admin 호스팅 패널·연결 진단, 게이트웨이 extend/cleanup.
+"""Hosting-management checks: /cloud 종료 안내, /admin 호스팅 패널·연결 진단, 게이트웨이 extend/cleanup.
 
 The hosting surface is the only thing these tests care about:
-  * /cloud: 사양 프리셋 선택, 만료 정리, TTL 연장, 쉬운 말투, 운영자용 정보 비노출.
+  * /cloud: 2026-12-15 NeoVPS 종료 뒤 옛 콘솔 UI 대신 종료 안내 정적 페이지다(백엔드·게이트웨이는 보관).
   * /admin: 기본은 404, 관리자로 확인된 세션에만 호스팅/연결 진단이 보인다.
   * 게이트웨이: extend/cleanup 중계와 로그인·정지 계정 검사를 유지한다.
 """
@@ -46,107 +46,28 @@ def node_binary():
     return None
 
 
-class CloudHostingTests(unittest.TestCase):
+class NeoVpsEndedPageTests(unittest.TestCase):
+    """/cloud는 2026-12-15 NeoVPS 종료 뒤 옛 콘솔 UI 대신 종료 안내 정적 페이지다."""
+
     def setUp(self):
         self.html = read("cloud/index.html")
 
-    def test_bulk_cleanup_and_extend_are_wired(self):
-        self.assertIn('id="cleanupBtn"', self.html)
-        self.assertIn("$('cleanupBtn').addEventListener('click',cleanupExpiredInstances);", self.html)
-        self.assertIn("async function cleanupExpiredInstances(){", self.html)
-        self.assertIn("async function extendInstance(inst){", self.html)
-        self.assertIn("addBtn('⏱️ 30분 연장','',function(){extendInstance(inst);},!locked&&deadline>0", self.html)
+    def test_cloud_is_the_shutdown_notice(self):
+        self.assertIn("<title>NeoVPS 서비스 종료 안내 · NeoOS</title>", self.html)
+        self.assertIn("2026년 12월 15일부로 종료됐습니다", self.html)
+        self.assertIn("더 이상 새 서버를 만들 수 없습니다", self.html)
+        self.assertIn('<a class="home" href="/">홈으로 돌아가기</a>', self.html)
 
-    def test_extend_and_cleanup_use_the_real_endpoints(self):
-        self.assertIn("'/api/instances/'+encodeURIComponent(inst.id)+'/extend'", self.html)
-        self.assertIn("body:JSON.stringify({ttl_seconds:1800})", self.html)
-        self.assertIn("'/api/instances/cleanup'", self.html)
-        # 연습 모드에서는 즉시 반영한다(가짜 성공이 아니라 로컬 상태 변경).
-        self.assertIn("if(!apiMode()){", self.html)
-        self.assertIn("inst.expires_at=Math.floor((base+1800000)/1000);", self.html)
-        # 연장을 지원하지 않는 서버는 안내만 하고 성공한 척하지 않는다.
-        self.assertIn("result.status===404||result.status===405||result.status===501", self.html)
-        self.assertIn("시간 연장을 지원하지 않아요", self.html)
+    def test_old_console_controls_are_gone(self):
+        for gone in ("cleanupBtn", "extendInstance", "cleanupExpiredInstances", "MAX_INSTANCES",
+                     "NEOOS_BACKEND_URL", "NEOOS_API_TOKEN", "sessionStorage.setItem(KEYS.admin",
+                     "function unlockAdmin()", "<script"):
+            self.assertNotIn(gone, self.html, gone)
 
-    def test_spec_presets_are_selectable_and_sent(self):
-        for plan in ("podroid-guest", "starter", "standard"):
-            self.assertIn('data-type="%s"' % plan, self.html)
-        self.assertIn("1 vCPU · 1GB", self.html)
-        self.assertIn("2 vCPU · 2GB", self.html)
-        self.assertIn('id="server-disk"', self.html)
-        for size in ("8", "16", "32", "64"):
-            self.assertIn('<option value="%s"' % size, self.html)
-        self.assertIn("instance_type:selectedType", self.html)
-        self.assertIn("volume_gb:parseInt(disk,10)||8", self.html)
-        # 서버가 상한으로 조정하면 사용자에게 그대로 알려 준다.
-        self.assertIn("result.data.clamped", self.html)
-
-    def test_local_engine_reflects_the_chosen_spec(self):
-        for snippet in ("const plan=PLANS[payload.instance_type]", "spec:cpu+' vCPU · '",
-                        "storage:disk+'GB 저장공간'", "const NODE_MAX={cpu:2,memMb:2048}"):
-            self.assertIn(snippet, self.html)
-
-    def test_expiry_helpers_and_guards(self):
-        for helper in ("function formatStamp(", "function expiryDeadline(", "function ttlLeft(", "function isExpired("):
-            self.assertIn(helper, self.html)
-        block = re.search(r"function isExpired\(inst\)\{.*?\n\}", self.html, re.S).group(0)
-        self.assertIn("inst.protected", block)
-        self.assertIn("이 서버는 시간을 연장할 수 없어요", self.html)
-
-    def test_cleanup_is_confirmed_and_reloads_state(self):
-        block = re.search(r"async function cleanupExpiredInstances\(\)\{.*?\n\}", self.html, re.S).group(0)
-        self.assertIn("window.confirm(", block)
-        self.assertIn("sendAction(inst,'delete',{method:'DELETE'})", block)
-        self.assertIn("syncInstances(true)", block)
-
-    def test_hosting_info_shows_expiry_and_creation(self):
-        self.assertIn("chips.push(['만든 때',formatStamp(new Date(inst.created_at).getTime())])", self.html)
-        self.assertIn("card.className='instance'+(isExpired(inst)?' expired':'')", self.html)
-        self.assertIn("'⏱️ 정리될 시간이 지났어요 · '", self.html)
-        self.assertIn("badge.className='badge-protected'", self.html)
-
-    def test_ordinary_users_see_no_operator_surface(self):
-        # 화면에 그려지는 마크업(스크립트 제외)에는 운영자용 안내가 없다.
-        visible = re.sub(r"<script(?P<attrs>[^>]*)>.*?</script>", "", self.html, flags=re.S)
-        visible = re.sub(r"<!--.*?-->", "", visible, flags=re.S)
-        for leak in ("로고 5회", "관리자", "운영자", "/admin", "NEOOS_BACKEND_URL", "NEOOS_API_TOKEN", "엔드포인트", "컨트롤 플레인"):
-            self.assertNotIn(leak, visible, leak)
-        # 숨겨진 설정은 dev 모드에서만 display 된다.
-        self.assertIn('id="advancedBox" style="display:none', self.html)
-        self.assertIn("if(adv)adv.style.display=adminUnlocked?'block':'none';", self.html)
-
-    def test_custom_endpoint_is_scheme_checked(self):
-        self.assertIn("function safeEndpoint(raw){", self.html)
-        self.assertIn("if(url.protocol==='https:')return url.origin;", self.html)
-        self.assertIn("if(url.protocol==='http:'&&isLocal)return url.origin;", self.html)
-        self.assertIn("sessionStorage.setItem(KEYS.token", self.html)
-        self.assertNotIn("localStorage.setItem(KEYS.token", self.html)
-
-    def test_connection_test_button_exists_for_the_operator_panel(self):
-        self.assertIn('id="testEndpoint"', self.html)
-        self.assertIn("async function testEndpoint(){", self.html)
-        self.assertIn("endpointLine('✅ '", self.html)
-
-    def test_errors_are_explained_in_plain_korean(self):
-        self.assertIn("function describeError(result){", self.html)
-        for phrase in ("로그인이 풀렸어요", "무료 서버를 모두 쓰고 있어요", "지울 수 없는 서버예요"):
-            self.assertIn(phrase, self.html)
-
-    def test_buttons_guard_against_double_taps(self):
-        self.assertIn("if(b.disabled)return;\n        b.disabled=true;", self.html)
-        self.assertIn("if(document.body.contains(b))b.disabled=false;", self.html)
-
-    def test_existing_controls_are_untouched(self):
-        for snippet in (
-            "async function rebootInstance(",
-            "async function stopInstance(",
-            "async function startInstance(",
-            "async function terminateInstance(",
-            "function openWebTerminal(inst)",
-            "function unlockAdmin()",
-            "logoTaps>=5",
-        ):
-            self.assertIn(snippet, self.html)
+    def test_vps_shows_the_same_notice_without_a_redirect(self):
+        vps = read("vps/index.html")
+        self.assertEqual(vps, self.html)
+        self.assertNotIn('http-equiv="refresh"', vps)
 
 
 class AdminHostingTests(unittest.TestCase):
@@ -246,7 +167,7 @@ class GatewayTests(unittest.TestCase):
 
 
 class ClientLogicTests(unittest.TestCase):
-    """Run the console's pure expiry helpers straight out of the page."""
+    """Parse-check the /admin inline script with node."""
 
     def run_node(self, source):
         node = node_binary()
@@ -260,31 +181,6 @@ class ClientLogicTests(unittest.TestCase):
         finally:
             os.unlink(path)
         self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_expiry_helpers(self):
-        html = read("cloud/index.html")
-        start = html.index("function formatStamp(")
-        end = html.index("function copyText(")
-        helpers = html[start:end]
-        self.assertIn("function isExpired(", helpers)
-        script = helpers + """
-function assert(ok, msg) { if (!ok) { throw new Error(msg); } }
-const nowSec = Math.floor(Date.now() / 1000);
-assert(formatStamp(0) === '—', 'zero stamp');
-assert(formatStamp('nope') === '—', 'garbage stamp');
-const fixed = 1780000000;
-assert(formatStamp(fixed) === formatStamp(fixed * 1000), 'seconds vs ms');
-assert(/^\\d{1,2}\\/\\d{2} \\d{2}:\\d{2}$/.test(formatStamp(fixed)), 'stamp shape');
-assert(expiryDeadline({ expires_at: fixed }) === fixed * 1000, 'deadline seconds');
-assert(expiryDeadline({}) === 0, 'deadline missing');
-const left = ttlLeft({ expires_at: nowSec + 600 });
-assert(left >= 590 && left <= 605, 'ttl left ' + left);
-assert(ttlLeft({}) === null, 'ttl missing');
-assert(isExpired({ expires_at: nowSec - 5 }) === true, 'expired true');
-assert(isExpired({ expires_at: nowSec + 60 }) === false, 'expired false');
-assert(isExpired({ expires_at: nowSec - 5, protected: true }) === false, 'protected never expired');
-"""
-        self.run_node(script)
 
     def test_admin_inline_script_parses(self):
         node = node_binary()
