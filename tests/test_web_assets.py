@@ -92,10 +92,12 @@ class PortalTests(unittest.TestCase):
         # the previous releases must not be advertised any more
         self.assertNotIn("v1.0.4-neo", self.html)
         self.assertNotIn("v1.0.5-neo", self.html)
-        # NeoVM v1.0.4 (2026-12-16): the card links the release asset by its exact name
-        self.assertIn("https://github.com/gw140427-rgb/Vectras-VM-Android/releases/download/v1.0.4/NeoVM-1.0.4.apk", self.html)
-        self.assertIn("v1.0.4 · APK", self.html)
+        # NeoVM v1.0.5 (2026-12-18): the card links the release asset by its exact name
+        self.assertIn("https://github.com/gw140427-rgb/Vectras-VM-Android/releases/download/v1.0.5/NeoVM-1.0.5.apk", self.html)
+        self.assertIn("v1.0.5 · APK", self.html)
         # the previous NeoVM release must not be advertised any more
+        self.assertNotIn("v1.0.4 · APK", self.html)
+        self.assertNotIn("NeoVM-1.0.4.apk", self.html)
         self.assertNotIn("v1.0.2", self.html)
         self.assertNotIn("NeoVM-1.0.2.apk", self.html)
         for url in (
